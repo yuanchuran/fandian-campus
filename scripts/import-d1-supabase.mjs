@@ -15,7 +15,7 @@ for(const table of ['dishes','reviews','reports','audit_log']){
  sql.push('insert into public.'+table+' ('+keys.join(',')+') values ('+keys.map(k=>literal(normalized[k])).join(',')+') on conflict(id) do nothing;');
  // Compare imported fields too, not just counts. Refuse to overwrite divergent data.
  const predicate=keys.map(k=>k+' is not distinct from '+literal(normalized[k])).join(' and ');
- sql.push('do $$ begin if not exists(select 1 from public.'+table+' where '+predicate+") then raise exception 'Imported row differs: "+table+"';end if;end $$;");
+ sql.push('select 1 / (exists(select 1 from public.'+table+' where '+predicate+'))::integer as imported_'+table+'_row_verified;');
  }
 }
 if((s.tables.dishes||[]).length)sql.push("select setval(pg_get_serial_sequence('public.dishes','id'),greatest(coalesce((select max(id) from public.dishes),1),1),exists(select 1 from public.dishes));");

@@ -25,6 +25,7 @@
 - `db/supabase-schema.sql`：新建空 PostgreSQL 项目的完整业务结构及事务函数。已经存在的项目应使用新增迁移，不能重复执行建表 SQL。
 - `scripts/import-d1-supabase.mjs`：完整 D1 导出的字段校验、幂等导入 SQL 生成及逐行一致性检查。
 - `scripts/restore-supabase-backup.mjs`：校验新备份并生成只能在空数据库中运行的恢复 SQL，不会自动连接或覆盖生产库。
+- `worker/migration-proxy.js`：已部署在旧 Site 上的兼容转发，旧数据库和备份绑定保留。
 - `app/`、`lib/`、`drizzle/`、`worker/index.ts`：保留的旧 Sites/D1 实现，作为迁移前源码档案；不是现用后端。
 
 Supabase 项目：`oqajwwktmpgxajzwgqas`。数据库表启用 RLS，并撤销 `anon`/`authenticated` 的表及内部函数权限；只有服务端 `service_role` 通过接口访问。前端 publishable key 是公开标识，不能授予管理权限。`service_role` 仅从 Supabase 托管函数的内置环境变量读取，绝不能提交到源码或前端。

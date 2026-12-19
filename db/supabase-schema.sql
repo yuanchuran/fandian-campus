@@ -30,7 +30,7 @@ create table public.audit_log (id uuid primary key default gen_random_uuid(),act
 create table public.rate_limits (key text primary key,count integer not null,expires_at bigint not null);
 create index rate_limits_expiry on public.rate_limits(expires_at);
 create table public.admin_accounts (email text primary key, user_id uuid unique,enabled boolean not null default true);
-create table public.backups (key text primary key, created_at timestamptz not null default now(),kind text not null,snapshot jsonb not null);
+create table public.backups (key text primary key, created_at timestamptz not null default now(),kind text not null,snapshot jsonb not null,storage_checksum text not null);
 create index backups_created on public.backups(created_at desc);
 create table public.migration_receipts (source text primary key, checksum text not null,imported_at timestamptz not null default now(),counts jsonb not null);
 
@@ -72,7 +72,7 @@ declare k text; snap jsonb; begin
  'dishes',coalesce((select jsonb_agg(to_jsonb(d) order by id) from public.dishes d),'[]'::jsonb),
  'reports',coalesce((select jsonb_agg(to_jsonb(r) order by id) from public.reports r),'[]'::jsonb),
  'audit_log',coalesce((select jsonb_agg(to_jsonb(a) order by created_at,id) from public.audit_log a),'[]'::jsonb)));
- insert into public.backups(key,kind,snapshot) values(k,p_kind,snap);
+ insert into public.backups(key,kind,snapshot,storage_checksum) values(k,p_kind,snap,encode(sha256(convert_to(snap::text,'UTF8')),'hex'));
  delete from public.backups where key in (select key from public.backups order by created_at desc,key desc offset 100);
  return jsonb_build_object('key',k,'createdAt',snap->'createdAt','reviews',jsonb_array_length(snap#>'{tables,reviews}'),'dishes',jsonb_array_length(snap#>'{tables,dishes}'));
 end $$;
@@ -191,11 +191,11 @@ begin
   insert into public.audit_log(actor,action,target,note,created_at) values(p_actor,case when p_body->>'status'='hidden' then 'hide-review' else 'publish-review' end,r.id,p_body->>'note',ms);
   return jsonb_build_object('ok',true);
  elsif p_path='admin/backups' and p_method='GET' then
-  if p_body ? 'key' then select snapshot into row_json from public.backups where key=p_body->>'key';if row_json is null then return jsonb_build_object('_status',404,'error','备份不存在');end if;return jsonb_build_object('_snapshot',row_json);end if;
+  if p_body ? 'key' then if exists(select 1 from public.backups where key=p_body->>'key' and storage_checksum<>encode(sha256(convert_to(snapshot::text,'UTF8')),'hex')) then raise exception 'Backup integrity check failed';end if;select snapshot into row_json from public.backups where key=p_body->>'key';if row_json is null then return jsonb_build_object('_status',404,'error','备份不存在');end if;return jsonb_build_object('_snapshot',row_json);end if;
   return jsonb_build_object('backups',(select coalesce(jsonb_agg(jsonb_build_object('key',key,'createdAt',created_at,'kind',kind,'size',octet_length(snapshot::text),'reviews',jsonb_array_length(snapshot#>'{tables,reviews}'),'dishes',jsonb_array_length(snapshot#>'{tables,dishes}')) order by created_at desc,key desc),'[]') from public.backups),'policy','有内容提交的日期自动备份，保留最近 100 份。可随时手动备份并下载到自己的电脑。');
  elsif p_path='admin/backups' and p_method='POST' then
   if p_body->>'action'='create' then return jsonb_build_object('_status',201,'backup',public.fd_backup('manual'));
-  elsif p_body->>'action'='verify' then select snapshot into row_json from public.backups where key=p_body->>'key';if row_json is null then return jsonb_build_object('_status',404,'error','备份不存在');end if;return jsonb_build_object('_verify',row_json);end if;
+  elsif p_body->>'action'='verify' then if exists(select 1 from public.backups where key=p_body->>'key' and storage_checksum<>encode(sha256(convert_to(snapshot::text,'UTF8')),'hex')) then raise exception 'Backup integrity check failed';end if;select snapshot into row_json from public.backups where key=p_body->>'key';if row_json is null then return jsonb_build_object('_status',404,'error','备份不存在');end if;return jsonb_build_object('_verify',row_json);end if;
  end if;
  return jsonb_build_object('_status',404,'error','接口不存在');
 end $$;

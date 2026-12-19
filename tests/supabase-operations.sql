@@ -1,7 +1,7 @@
 begin;
 set local role service_role;
 do $$
-declare result jsonb; rid text:='migration-test-review-0000001'; owner text:='migration-test-visitor-00001'; did integer; payload jsonb; before_count integer; begin
+declare result jsonb; rid text:='migration-test-review-0000001'; owner text:='migration-test-visitor-00001'; did integer; payload jsonb; before_count integer; backup_key text; integrity_rejected boolean:=false; begin
  select count(*) into before_count from public.reviews;
  result:=public.fandian_api('GET','admin/dishes');assert (result->>'_status')::int=403,'Unauthenticated admin must be rejected';
  payload:=jsonb_build_object('id',rid,'mealId',1,'rating',5,'text','迁移事务测试','_moderation','');
@@ -30,7 +30,14 @@ declare result jsonb; rid text:='migration-test-review-0000001'; owner text:='mi
  result:=public.fandian_api('GET','dishes','{}','unrelated-owner');assert exists(select 1 from jsonb_array_elements(result->'dishes') v where (v->>'id')::int=did+1000 and (v->>'price')::numeric=12.5),'Published dish and cents conversion';
  result:=public.fandian_api('DELETE','dishes',jsonb_build_object('id',did+1000),owner);assert result->>'removed'='false','Cannot withdraw published dish';
  result:=public.fandian_api('POST','admin/backups','{"action":"create"}',null,'test-admin');assert result->'backup' ? 'key','Backup create';
- result:=public.fandian_api('GET','admin/backups',jsonb_build_object('key',result->'backup'->>'key'),null,'test-admin');assert result->'_snapshot'->>'format'='fandian-postgres-backup-v1','Backup readable';
+ backup_key:=result->'backup'->>'key';
+ result:=public.fandian_api('GET','admin/backups',jsonb_build_object('key',backup_key),null,'test-admin');assert result->'_snapshot'->>'format'='fandian-postgres-backup-v1','Backup readable';
+ result:=public.fandian_api('POST','admin/backups',jsonb_build_object('action','verify','key',backup_key),null,'test-admin');assert result ? '_verify','Stored backup integrity';
+ update public.backups set snapshot=jsonb_set(snapshot,'{kind}','"corrupted"') where key=backup_key;
+ begin
+  perform public.fandian_api('POST','admin/backups',jsonb_build_object('action','verify','key',backup_key),null,'test-admin');
+ exception when raise_exception then integrity_rejected:=true;end;
+ assert integrity_rejected,'Modified stored backup must fail verification';
  assert exists(select 1 from public.audit_log where actor='test-admin'),'Audit trail';
 end $$;
 rollback;
