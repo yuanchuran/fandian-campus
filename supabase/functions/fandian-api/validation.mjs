@@ -4,7 +4,7 @@ export function allowedOrigin(s){return s===ORIGIN||s==='https://fandian-campus-
 export function moderationReason(text){if((text.match(/https?:\/\//gi)||[]).length>=3)return '包含多个外部链接';if(/(.)\1{19,}/u.test(text))return '大量重复内容';if(/微信|加群|QQ/i.test(text)&&/返利|刷单|赚钱|代刷/.test(text))return '疑似推广广告';return ''}
 export function dishIdentity(name,hall,location){return [name,hall,location].map(s=>s.normalize('NFKC').toLowerCase().replace(/号/g,'').replace(/[^\p{L}\p{N}]/gu,'').replace(/\d+/g,n=>String(Number(n)))).join('|')}
 export function todayShanghai(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
-export function validDate(s,today=todayShanghai()){return !s||(typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s&&s<=today)}
+export function validDate(s,today=todayShanghai()){return s===null||s===undefined||s===''||(typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s&&s<=today)}
 export function validate(method,path,b){
  if(!b||typeof b!=='object'||Array.isArray(b))return '提交格式不正确';
  if(method==='POST'&&path==='reviews'){
@@ -30,3 +30,15 @@ export function validate(method,path,b){
  return null;
 }
 export const routes=new Set(['GET reviews','POST reviews','DELETE reviews','GET dishes','POST dishes','DELETE dishes','POST reports','GET admin/session','GET admin/dishes','PATCH admin/dishes','GET admin/reviews','PATCH admin/reviews','GET admin/backups','POST admin/backups']);
+export function validMenu(b,base){
+ if(validate('POST','dishes',{...b,id:b.requestId||'menu-edit-validation-00000',role:'staff'}))return '请检查菜名、价格、位置、口味和日期';
+ if(!Array.isArray(b.tags)||b.tags.length>8||b.tags.some(t=>typeof t!=='string'||!t.trim()||t.length>30))return '标签格式不正确';
+ if(!Array.isArray(b.walkMinutes)||b.walkMinutes.length!==4||b.walkMinutes.some(n=>n!==null&&(!Number.isInteger(n)||n<0||n>180)))return '请填写四个出发点的步行分钟数，不确定可留空';
+ if(typeof b.walkVerified!=='boolean'||typeof b.hoursVerified!=='boolean'||typeof b.available!=='boolean')return '请检查信息核实状态';
+ if(!Array.isArray(b.hours)||b.hours.length>6||b.hours.some(s=>!Array.isArray(s)||s.length!==2||s.some(t=>typeof t!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))||s[0]>=s[1]))return '营业时段格式不正确';
+ if(b.hoursVerified&&!b.hours.length)return '核实营业时间后至少填写一个时段';
+ if(b.walkVerified&&b.walkMinutes.some(n=>n===null))return '已核实距离需填写四个出发点';
+ if(b.photoPath){try{if(!/^\/(?:assets\/menu|media\/menu-photos)\/[a-zA-Z0-9.-]+\.(?:webp|png|jpg|jpeg)$/.test(b.photoPath)){const u=new URL(b.photoPath);if(u.origin!==base||!u.pathname.startsWith('/storage/v1/object/public/menu-photos/'))return '请选择本站菜品图片'}}catch{return '图片地址不正确'}}
+ if(b.id!==undefined&&(!Number.isInteger(b.id)||b.id<1||!Number.isInteger(b.version)||b.version<1))return '请刷新菜品后重试';
+ return null;
+}

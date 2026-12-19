@@ -1,0 +1,40 @@
+import http from 'node:http';import {readFile,mkdir,writeFile,unlink,stat} from 'node:fs/promises';import {existsSync,readFileSync} from 'node:fs';import path from 'node:path';import {randomBytes} from 'node:crypto';
+import {openDatabase} from './database.mjs';import {previewAuth} from './auth.mjs';
+const root=path.resolve(import.meta.dirname,'..'),data=process.env.FANDIAN_PREVIEW_DATA||path.join(import.meta.dirname,'data');await mkdir(data,{recursive:true,mode:0o700});
+const db=await openDatabase(data),auth=previewAuth(),internal='http://preview.internal',key=randomBytes(32).toString('hex'),jobs=new Set();
+const json=(b,status=200)=>Response.json(b,{status});
+const quote=name=>'"'+name.replaceAll('"','""')+'"';
+// No provider keys are loaded. Every backend fetch is intercepted locally; external IO fails closed.
+globalThis.fetch=async(input,options={})=>{
+ const req=input instanceof Request?input:new Request(input,options);const u=new URL(req.url);if(u.origin!==internal)throw Error('External backend IO is disabled in isolated preview');
+ if(u.pathname.startsWith('/auth/v1/'))return auth.handle(req);
+ const storage=u.pathname.match(/^\/storage\/v1\/object\/(fandian-backups|menu-photos)\/(.+)$/);
+ if(storage){const filename=path.resolve(data,'objects',storage[1],storage[2]);const parent=path.resolve(data,'objects',storage[1])+path.sep;if(!filename.startsWith(parent))return json({error:'Invalid object path'},400);if(req.method==='POST'){await mkdir(path.dirname(filename),{recursive:true,mode:0o700});await writeFile(filename,new Uint8Array(await req.arrayBuffer()),{mode:0o600});return json({ok:true})}if(req.method==='DELETE'){await unlink(filename).catch(()=>{});return json({ok:true})}try{return new Response(await readFile(filename))}catch{return json({error:'Not found'},404)}}
+ if(u.pathname.startsWith('/rest/v1/rpc/')){const name=u.pathname.split('/').at(-1);const body=req.method==='POST'?await req.json():{};const allowed=['fandian_api','fd_stats','fd_snapshot','fd_claim_backup'];if(!allowed.includes(name))return json({error:'RPC not available'},404);const args=Object.values(body);const placeholders=Object.keys(body).map((k,i)=>quote(k)+'=> $'+(i+1));const result=await db.query('select public.'+quote(name)+'('+placeholders.join(',')+') as result',args);return json(result.rows[0].result)}
+ const table=u.pathname.replace('/rest/v1/','');if(!['admin_accounts','backups','backup_jobs'].includes(table))return json({error:'Preview table not available'},404);
+ const columns=u.searchParams.get('select')?.split(',')||['*'];const filters=[];const args=[];for(const [k,v]of u.searchParams){if(['select','order','offset','limit'].includes(k))continue;if(v==='not.is.null')filters.push(quote(k)+' is not null');else if(v.startsWith('eq.')){args.push(v.slice(3));filters.push(quote(k)+'=$'+args.length)}else throw Error('Unsupported preview filter')}
+ const where=filters.length?' where '+filters.join(' and '):'';
+ if(req.method==='GET'){let order='';const raw=u.searchParams.get('order');if(raw)order=' order by '+raw.split(',').map(x=>{const [col,dir]=x.split('.');return quote(col)+' '+(dir==='desc'?'desc':'asc')}).join(',');const offset=Number(u.searchParams.get('offset')||0),limit=Number(u.searchParams.get('limit')||0);const result=await db.query('select '+columns.map(c=>c==='*'?'*':quote(c)).join(',')+' from public.'+quote(table)+where+order+(limit?' limit '+Math.min(limit,1000):'')+(offset?' offset '+offset:''),args);return json(result.rows)}
+ if(req.method==='DELETE'){await db.query('delete from public.'+quote(table)+where,args);return new Response(null,{status:204})}
+ const body=await req.json();if(req.method==='POST'){const cols=Object.keys(body);await db.query('insert into public.'+quote(table)+'('+cols.map(quote).join(',')+') values('+cols.map((_,i)=>'$'+(i+1)).join(',')+')',Object.values(body));return new Response(null,{status:204})}
+ if(req.method==='PATCH'){const cols=Object.keys(body);const values=Object.values(body);const sets=cols.map((c,i)=>quote(c)+'=$'+(args.length+i+1));await db.query('update public.'+quote(table)+' set '+sets.join(',')+where,[...args,...values]);return new Response(null,{status:204})}
+ return json({error:'Unsupported method'},405);
+};
+globalThis.Deno={env:{get:name=>({SUPABASE_URL:internal,SUPABASE_SERVICE_ROLE_KEY:key,FANDIAN_PUBLISHABLE_KEY:'preview-public-key'}[name])},serve:()=>{}};
+globalThis.EdgeRuntime={waitUntil:p=>{jobs.add(p);p.finally(()=>jobs.delete(p)).catch(()=>{})}};
+const {handler}=await import('../supabase/functions/fandian-api/index.ts');
+const adminCSP=readFileSync(path.join(root,'web/_headers'),'utf8').match(/Content-Security-Policy: (.*)/)?.[1];
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg'};
+const server=http.createServer(async(req,res)=>{try{
+ const origin='http://'+req.headers.host,u=new URL(req.url,origin);let response;
+ if(u.pathname==='/__preview/health')response=json({isolated:true,backend:'local PostgreSQL',productionWrites:false});
+ else if(u.pathname==='/__preview/banner.js')response=new Response("document.addEventListener('DOMContentLoaded',()=>{const b=document.createElement('div');b.className='preview-ribbon';b.textContent='独立预览 · 测试不会影响正式数据 · ';const a=document.createElement('a');a.href='/admin/';a.textContent='进入预览后台';b.append(a);document.body.prepend(b)});",{headers:{'Content-Type':mime['.js']}});
+ else if(u.pathname==='/api/config')response=json({url:'',publishableKey:'preview-public-key',preview:true});
+ else if(u.pathname.startsWith('/auth/v1/')){const body=['GET','HEAD'].includes(req.method)?undefined:await readRequest(req);response=await auth.handle(new Request(internal+u.pathname+u.search,{method:req.method,headers:req.headers,body}));}
+ else if(u.pathname.startsWith('/api/')){const body=['GET','HEAD'].includes(req.method)?undefined:await readRequest(req);const headers=new Headers(req.headers);headers.set('Origin','http://127.0.0.1:4173');headers.set('x-forwarded-for',req.socket.remoteAddress||'preview');response=await handler(new Request(internal+'/functions/v1/fandian-api/'+u.pathname.slice(5)+u.search,{method:req.method,headers,body}));}
+ else{let filename;if(u.pathname.startsWith('/media/menu-photos/'))filename=path.resolve(data,'objects','menu-photos',u.pathname.slice('/media/menu-photos/'.length));else filename=path.resolve(root,'web','.'+decodeURIComponent(u.pathname));if(filename!==path.join(root,'web')&&!filename.startsWith(path.join(root,'web')+path.sep)&&!filename.startsWith(path.join(data,'objects')+path.sep))throw Error('Invalid file path');if((await stat(filename)).isDirectory())filename=path.join(filename,'index.html');let bytes=await readFile(filename);if(filename.endsWith('.html'))bytes=Buffer.from(bytes.toString().replace('</head>','<script src="/__preview/banner.js"></script></head>'));response=new Response(bytes,{headers:{'Content-Type':mime[path.extname(filename)]||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(filename.startsWith(path.join(root,'web/admin'))&&adminCSP?{'Content-Security-Policy':adminCSP}:{})}})}
+ res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+ }catch(error){console.error('preview request:',error.message);res.writeHead(error.code==='ENOENT'?404:503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'预览服务暂时无法完成请求'}))}});
+async function readRequest(req){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>3*1024*1024)throw Error('Request too large');chunks.push(chunk)}return Buffer.concat(chunks)}
+const port=Number(process.env.PORT||3000);server.listen(port,'0.0.0.0',()=>console.log('Isolated Fandian preview listening on '+port+'; external backend IO disabled.'));
+process.on('SIGTERM',()=>server.close(async()=>{await Promise.allSettled(jobs);await db.close();process.exit(0)}));

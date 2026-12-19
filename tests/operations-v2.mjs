@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';import {openDatabase} from '../preview/database.mjs';
+const db=await openDatabase();const call=async(method,path,body={},owner=null,actor=null)=>(await db.query('select public.fandian_api($1,$2,$3,$4,$5,null) as result',[method,path,JSON.stringify(body),owner,actor])).rows[0].result;
+try{
+ assert.equal((await call('GET','admin/menu'))._status,403);
+ let menu=(await call('GET','dishes')).dishes;assert.equal(menu.length,12);assert.deepEqual((await call('GET','review-stats')).stats,[],'No seeded ratings');
+ const r={id:'operations-review-000000001',mealId:1,rating:5,text:'真实点评',_moderation:''};let x=await call('POST','reviews',r,'visitor-a');assert.equal(x.review.status,'visible');assert.equal((await call('POST','reviews',r,'wrong-owner'))._status,409);
+ await db.query("insert into public.reviews(id,meal_id,rating,content,author_hash,created_at) values('older-visitor-a-rating',1,1,'更早的点评','visitor-a',1)");
+ x=await call('GET','review-stats');assert.equal(x.stats[0].count,1,'One current public rating per visitor/dish');assert.equal(x.stats[0].rating_sum,5);
+ assert.equal((await call('POST','reviews',{...r,id:'operations-review-000000002',text:'重复投票'},'visitor-a'))._status,429);
+ x=await call('GET','reviews',{view:'mine'},'visitor-a');assert.equal(x.mine.length,2);assert.equal(x.mine[0].mealName,'招牌鸡肉饭');
+ await call('POST','reviews',{...r,id:'operations-review-000000003',text:'疑似推广',_moderation:'疑似推广'},'visitor-b');assert(!(await call('GET','reviews',{mealId:1},'another')).reviews.some(r=>r.status==='pending'));
+ x=await call('GET','admin/menu',{},null,'admin');const m=x.items[0];const body={id:m.id,version:m.version,name:m.name,price:13.5,hall:m.hall,location:m.location,category:m.category,taste:m.taste,tags:m.tags,photoPath:m.photo_path,notes:m.notes,launchedOn:m.launched_on,walkMinutes:m.walk_minutes,walkVerified:false,hours:m.hours,hoursVerified:false,available:false,_identity:m.identity_key};
+ assert((await call('PATCH','admin/menu',body,null,'admin')).ok);assert(!(await call('GET','dishes')).dishes.some(x=>x.id===m.id));assert.equal((await call('PATCH','admin/menu',body,null,'admin'))._status,409,'Optimistic edit protection');
+ assert.equal((await call('POST','reviews',{...r,id:'operations-review-000000004'},'visitor-c'))._status,404,'Unavailable menu cannot receive public reviews');
+ const before=(await db.query('select count(*)::int n from public.reviews')).rows[0].n;assert.equal(before,3,'Downlisting preserves reviews');
+ assert((await call('PATCH','admin/menu',{...body,version:m.version+1,available:true},null,'admin')).ok);
+ assert((await call('POST','queues',{id:'queue-response-00000000001',mealId:1,minutes:10},'queue-a')).ok);
+ assert((await call('POST','queues',{id:'queue-response-00000000002',mealId:1,minutes:20},'queue-b')).ok);
+ x=await call('GET','queues');assert.equal(x.queues[0].samples,2);assert.equal(x.queues[0].minutes,15);assert(!JSON.stringify(x).includes('author_hash'));
+ await db.query('update public.queue_reports set created_at=1');assert.equal((await call('GET','queues')).queues.length,0,'Expired feedback excluded');
+ const dish={id:'operations-dish-request-00001',name:'新投稿',price:10,hall:'一食堂',location:'2楼88窗口',category:'米饭',taste:'清淡',role:'student',notes:'',launchedOn:null,_identity:'新投稿|一食堂|2楼88窗口'};
+ x=await call('POST','dishes',dish,'submission-owner');assert.equal(x.dish.status,'pending');const did=x.dish.id-1000;assert((await call('PATCH','admin/dishes',{id:did,status:'approved',note:'核对通过'},null,'admin')).ok);assert((await call('GET','dishes')).dishes.some(x=>x.id===did+1000));
+ assert.equal((await call('POST','dishes',{...dish,id:'other-submission-request-00001'},'another'))._status,409,'Catalog duplicate rejected server-side');
+ await call('PATCH','admin/reviews',{id:r.id,status:'hidden',note:'测试审核'},null,'admin');assert((await db.query("select count(*)::int n from public.audit_log where before_data is not null")).rows[0].n>0);
+ assert.equal((await db.query('select count(*)::int n from public.backups')).rows[0].n,0,'Business mutations do not create full database snapshots');
+ assert.equal((await db.query('select count(*)::int n from public.backup_jobs')).rows[0].n,1,'Daily backup requests coalesce');
+ const backup=(await call('GET','admin/backup-snapshot',{},null,'admin'))._export;assert.equal(backup.format,'fandian-postgres-backup-v2');assert.equal(backup.tables.menu_items.length,13);assert(backup.tables.audit_log.some(x=>x.before_data));
+ const acl=(await db.query("select has_table_privilege('anon','public.menu_items','select') as direct,has_function_privilege('anon','public.fandian_api(text,text,jsonb,text,text,text)','execute') as rpc")).rows[0];assert.equal(acl.direct,false);assert.equal(acl.rpc,false);
+ console.log('PASS: local Postgres catalog, unique real scores, history preservation, per-dish reads, moderation, optimistic edits, downlisting, shared/expired queues, submission approval, duplicate prevention, audit, asynchronous backups, RLS and RPC grants.');
+}finally{await db.close()}

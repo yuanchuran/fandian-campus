@@ -5,4 +5,7 @@
   Cache-Control: no-store
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://oqajwwktmpgxajzwgqas.supabase.co; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://oqajwwktmpgxajzwgqas.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+
+/assets/menu/*
+  Cache-Control: public, max-age=31536000, immutable

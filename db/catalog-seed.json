@@ -1,0 +1,422 @@
+[
+  {
+    "id": 1,
+    "name": "招牌鸡肉饭",
+    "price_cents": 1200,
+    "hall": "一食堂",
+    "location": "1 楼 · 03 号窗口",
+    "category": "米饭",
+    "taste": "口味适中",
+    "tags": [
+      "分量扎实",
+      "清淡"
+    ],
+    "photo_path": "/assets/menu/chicken-2356ec44ef54.webp",
+    "notes": "午间高峰时段可能需要多等一会。",
+    "launched_on": null,
+    "walk_minutes": [
+      4,
+      7,
+      3,
+      11
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 2,
+    "name": "豚骨拉面",
+    "price_cents": 1600,
+    "hall": "二食堂",
+    "location": "2 楼 · 06 号窗口",
+    "category": "面食",
+    "taste": "口味适中",
+    "tags": [
+      "汤底浓郁",
+      "现点现做"
+    ],
+    "photo_path": "/assets/menu/ramen-7c531aa26617.webp",
+    "notes": "口味偏咸，可向窗口提出少盐需求。",
+    "launched_on": null,
+    "walk_minutes": [
+      7,
+      3,
+      8,
+      6
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 3,
+    "name": "田园轻食碗",
+    "price_cents": 1500,
+    "hall": "三食堂",
+    "location": "1 楼 · 02 号窗口",
+    "category": "清淡",
+    "taste": "口味适中",
+    "tags": [
+      "蔬菜丰富",
+      "清淡"
+    ],
+    "photo_path": "/assets/menu/salad-80c62e34bbd0.webp",
+    "notes": "分量偏轻，饭量大的同学可加一份主食。",
+    "launched_on": null,
+    "walk_minutes": [
+      9,
+      5,
+      12,
+      3
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 4,
+    "name": "川味香辣拌面",
+    "price_cents": 1000,
+    "hall": "一食堂",
+    "location": "2 楼 · 09 号窗口",
+    "category": "面食",
+    "taste": "香辣",
+    "tags": [
+      "香辣",
+      "学生价"
+    ],
+    "photo_path": "/assets/menu/spicy_noodles-88d42742948a.webp",
+    "notes": "含花生，过敏者请先向窗口确认配料。",
+    "launched_on": null,
+    "walk_minutes": [
+      4,
+      7,
+      3,
+      11
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 5,
+    "name": "时蔬蛋炒饭",
+    "price_cents": 900,
+    "hall": "二食堂",
+    "location": "1 楼 · 05 号窗口",
+    "category": "米饭",
+    "taste": "口味适中",
+    "tags": [
+      "出餐快",
+      "清淡"
+    ],
+    "photo_path": "/assets/menu/egg_rice-6ada26254036.webp",
+    "notes": "含鸡蛋；图片仅为餐食示意。",
+    "launched_on": null,
+    "walk_minutes": [
+      7,
+      3,
+      8,
+      6
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 6,
+    "name": "香辣鸡丁盖饭",
+    "price_cents": 1400,
+    "hall": "三食堂",
+    "location": "2 楼 · 11 号窗口",
+    "category": "米饭",
+    "taste": "香辣",
+    "tags": [
+      "香辣",
+      "下饭"
+    ],
+    "photo_path": "/assets/menu/spicy_chicken-a838db0504cd.webp",
+    "notes": "现炒出餐较慢，建议预留时间。",
+    "launched_on": null,
+    "walk_minutes": [
+      9,
+      5,
+      12,
+      3
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 7,
+    "name": "菌菇素汤面",
+    "price_cents": 1100,
+    "hall": "一食堂",
+    "location": "1 楼 · 07 号窗口",
+    "category": "面食",
+    "taste": "口味适中",
+    "tags": [
+      "清淡",
+      "热乎暖胃"
+    ],
+    "photo_path": "/assets/menu/mushroom_noodles-bd30f1bc8c7a.webp",
+    "notes": "素食或有忌口需求，请现场确认汤底。",
+    "launched_on": null,
+    "walk_minutes": [
+      4,
+      7,
+      3,
+      11
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 8,
+    "name": "南瓜谷物沙拉",
+    "price_cents": 1800,
+    "hall": "三食堂",
+    "location": "1 楼 · 02 号窗口",
+    "category": "清淡",
+    "taste": "口味适中",
+    "tags": [
+      "清淡",
+      "口感丰富"
+    ],
+    "photo_path": "/assets/menu/pumpkin_salad-b151d2c1ae50.webp",
+    "notes": "评价样本较少，建议结合个人口味选择。",
+    "launched_on": null,
+    "walk_minutes": [
+      9,
+      5,
+      12,
+      3
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 9,
+    "name": "麻辣牛肉面",
+    "price_cents": 1900,
+    "hall": "二食堂",
+    "location": "2 楼 · 08 号窗口",
+    "category": "面食",
+    "taste": "香辣",
+    "tags": [
+      "香辣",
+      "汤浓肉香"
+    ],
+    "photo_path": "/assets/menu/beef_noodles-a3c2db1928dd.webp",
+    "notes": "辣度较高，且高峰期排队较长。",
+    "launched_on": null,
+    "walk_minutes": [
+      7,
+      3,
+      8,
+      6
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 10,
+    "name": "番茄鸡蛋盖饭",
+    "price_cents": 1200,
+    "hall": "一食堂",
+    "location": "2 楼 · 12 号窗口",
+    "category": "米饭",
+    "taste": "口味适中",
+    "tags": [
+      "清淡",
+      "酸甜开胃"
+    ],
+    "photo_path": "/assets/menu/tomato_egg-114bcdeab9ec.webp",
+    "notes": "含鸡蛋；新菜评价较少，可先参考口味标签。",
+    "launched_on": "2026-12-14",
+    "walk_minutes": [
+      4,
+      7,
+      3,
+      11
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 11,
+    "name": "咖喱牛肉饭",
+    "price_cents": 1800,
+    "hall": "二食堂",
+    "location": "1 楼 · 10 号窗口",
+    "category": "米饭",
+    "taste": "口味适中",
+    "tags": [
+      "咖喱浓郁",
+      "软糯土豆"
+    ],
+    "photo_path": "/assets/menu/curry_beef-9edb080a9565.webp",
+    "notes": "咖喱有轻微辣味，有忌口请向窗口确认配料。",
+    "launched_on": "2026-12-15",
+    "walk_minutes": [
+      7,
+      3,
+      8,
+      6
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  },
+  {
+    "id": 12,
+    "name": "酸汤水饺",
+    "price_cents": 1400,
+    "hall": "三食堂",
+    "location": "2 楼 · 04 号窗口",
+    "category": "面食",
+    "taste": "香辣",
+    "tags": [
+      "香辣",
+      "酸爽暖胃"
+    ],
+    "photo_path": "/assets/menu/sour_dumplings-403159b64e77.webp",
+    "notes": "含小麦及芝麻，馅料请现场确认；可备注少辣。",
+    "launched_on": "2026-12-16",
+    "walk_minutes": [
+      9,
+      5,
+      12,
+      3
+    ],
+    "walk_verified": false,
+    "hours": [
+      [
+        "11:00",
+        "13:30"
+      ],
+      [
+        "17:00",
+        "19:30"
+      ]
+    ],
+    "hours_verified": false,
+    "available": true
+  }
+]

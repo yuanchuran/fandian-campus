@@ -1,1 +1,2 @@
 /api/* https://oqajwwktmpgxajzwgqas.supabase.co/functions/v1/fandian-api/:splat 200!
+/media/* https://oqajwwktmpgxajzwgqas.supabase.co/storage/v1/object/public/:splat 200!

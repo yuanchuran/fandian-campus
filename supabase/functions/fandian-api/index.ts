@@ -1,69 +1,103 @@
-import {allowedOrigin,validId,moderationReason,dishIdentity,validate,routes} from './validation.mjs';
+import {allowedOrigin,validId,moderationReason,dishIdentity,validate,validMenu,routes} from './validation.mjs';
 const base=Deno.env.get('SUPABASE_URL')!;
-// Built-in runtime credential: never returned to browsers, source, or logs.
 const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const publicKey='sb_publishable_yZ4IPt9aaibYP7BhZVtrRA_aHUMFqZZ';
+const publicKey=Deno.env.get('FANDIAN_PUBLISHABLE_KEY')||'sb_publishable_yZ4IPt9aaibYP7BhZVtrRA_aHUMFqZZ';
 const encoder=new TextEncoder();
 const hex=(a:ArrayBuffer)=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
-async function sha(s:string){return hex(await crypto.subtle.digest('SHA-256',encoder.encode(s)))}
-async function opaqueIp(ip:string){const key=await crypto.subtle.importKey('raw',encoder.encode(serviceKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(ip)))}
-async function rest(path:string,options:RequestInit={}){
- const response=await fetch(base+'/rest/v1/'+path,{...options,headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json',...(options.headers||{})}});
- if(!response.ok)throw new Error('Database request failed: '+response.status);
- return response.status===204?null:await response.json();
-}
+const sha=async(s:string)=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(s)));
+const credentials={apikey:serviceKey,Authorization:'Bearer '+serviceKey};
+async function rest(path:string,options:RequestInit={}){const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{...credentials,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error('Database request failed: '+r.status);return r.status===204?null:await r.json()}
+async function rpc(name:string,args:Record<string,unknown>={}){return rest('rpc/'+name,{method:'POST',body:JSON.stringify(args)})}
 async function administrator(request:Request){
- const auth=request.headers.get('Authorization')||'';
- if(!/^Bearer [a-zA-Z0-9_.-]+$/.test(auth))return null;
- const response=await fetch(base+'/auth/v1/user',{headers:{apikey:publicKey,Authorization:auth}});
- if(!response.ok)return null;
- const user=await response.json();
- if(!user.id||!user.email_confirmed_at||user.is_anonymous||!user.email)return null;
- const rows=await rest('admin_accounts?select=email,user_id&enabled=eq.true&email=eq.'+encodeURIComponent(user.email.toLowerCase()));
+ const auth=request.headers.get('Authorization')||'';if(!/^Bearer [a-zA-Z0-9_.-]+$/.test(auth))return null;
+ const r=await fetch(base+'/auth/v1/user',{headers:{apikey:publicKey,Authorization:auth}});if(!r.ok)return null;
+ const user=await r.json();if(!user.id||!user.email_confirmed_at||user.is_anonymous||!user.email)return null;
+ const rows=await rest('admin_accounts?select=email,user_id,require_mfa&enabled=eq.true&email=eq.'+encodeURIComponent(user.email.toLowerCase()));
  if(rows.length!==1||(rows[0].user_id&&rows[0].user_id!==user.id))return null;
- return user.id;
+ // Claims are inspected ONLY after Supabase Auth has validated the JWT above.
+ const token=auth.slice(7).split('.')[1];let claims;try{claims=JSON.parse(atob(token.replace(/-/g,'+').replace(/_/g,'/')))}catch{return null}
+ const enrolled=(user.factors||[]).some((f:any)=>f.status==='verified');
+ return {id:user.id,email:user.email,mfaRequired:enrolled&&claims.aal!=='aal2',enrollmentRequired:rows[0].require_mfa&&!enrolled};
 }
+async function opaqueIp(ip:string){const key=await crypto.subtle.importKey('raw',encoder.encode(serviceKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(ip)))}
+async function readBytes(request:Request,limit:number){const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Object.assign(Error('内容过大，请精简或压缩后重试'),{status:413})}chunks.push(value)}const all=new Uint8Array(size);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}return all}
+async function objectRequest(key:string,options:RequestInit={}){const r=await fetch(base+'/storage/v1/object/fandian-backups/'+key,{...options,headers:{...credentials,...(options.headers||{})}});if(!r.ok)throw Error('Private backup storage unavailable: '+r.status);return r}
+async function storeBackup(kind='manual'){
+ const snapshot=await rpc('fd_snapshot');
+ const photoKeys:string[]=[...new Set<string>(snapshot.tables.menu_items.map((m:any)=>m.photo_path).filter((p:any)=>typeof p==='string'&&p.startsWith('/media/menu-photos/')).map((p:string)=>p.slice('/media/menu-photos/'.length)))];
+ const createdMirrors:string[]=[];
+ for(const photo of photoKeys){if(!/^[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(photo))throw Error('Invalid photo reference');const mirror=await fetch(base+'/storage/v1/object/fandian-backups/media/'+photo,{method:'HEAD',headers:credentials});if(mirror.status===404){const image=await fetch(base+'/storage/v1/object/menu-photos/'+photo,{headers:credentials});if(!image.ok)throw Error('Referenced photo unavailable');const bytes=await image.arrayBuffer();await objectRequest('media/'+photo,{method:'POST',headers:{'Content-Type':image.headers.get('Content-Type')||'application/octet-stream'},body:bytes});createdMirrors.push(photo)}else if(!mirror.ok)throw Error('Photo backup storage unavailable')}
+ const checksum=await sha(JSON.stringify(snapshot));const body={...snapshot,checksum};
+ const bytes=await new Response(new Blob([JSON.stringify(body)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+ const key=new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomUUID()+'.json.gz';const objectKey='snapshots/'+key;
+ await objectRequest(objectKey,{method:'POST',headers:{'Content-Type':'application/gzip','Cache-Control':'private, no-store'},body:bytes});
+ const meta={key,kind,object_key:objectKey,storage_checksum:checksum,size_bytes:bytes.byteLength,reviews_count:snapshot.tables.reviews.length,dishes_count:snapshot.tables.dishes.length,menu_count:snapshot.tables.menu_items.length,photo_keys:photoKeys};
+ try{await rest('backups',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(meta)})}catch(e){try{await objectRequest(objectKey,{method:'DELETE'});for(const photo of createdMirrors)await objectRequest('media/'+photo,{method:'DELETE'})}catch{}throw e}
+ // Retain legacy database snapshots; prune only new object-backed snapshots.
+ try{
+ const kept=await rest('backups?select=photo_keys&object_key=not.is.null&order=created_at.desc,key.desc&limit=30');const keepPhotos=new Set(kept.flatMap((x:any)=>x.photo_keys||[]));
+ const old=await rest('backups?select=key,object_key,photo_keys&object_key=not.is.null&order=created_at.desc,key.desc&offset=30');
+ const removePhotos=new Set<string>();for(const item of old){await objectRequest(item.object_key,{method:'DELETE'});await rest('backups?key=eq.'+encodeURIComponent(item.key),{method:'DELETE'});for(const p of item.photo_keys||[])if(!keepPhotos.has(p))removePhotos.add(p)}
+ for(const p of removePhotos)if(/^[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(p))await objectRequest('media/'+p,{method:'DELETE'});
+ }catch{console.error('Backup retention cleanup deferred; verified new backup remains available')}
+
+ return {key,createdAt:new Date().toISOString(),reviews:meta.reviews_count,dishes:meta.dishes_count,menu:meta.menu_count};
+}
+async function loadObject(meta:any){if(typeof meta.object_key!=='string'||!/^snapshots\/[a-zA-Z0-9.-]+\.json\.gz$/.test(meta.object_key))throw Error('备份编号不正确');const r=await objectRequest(meta.object_key);const snapshot=await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json();const {checksum,...body}=snapshot;if(checksum!==meta.storage_checksum||await sha(JSON.stringify(body))!==checksum)throw Error('备份完整性校验失败');return snapshot}
+async function processBackup(){for(let n=0;n<3;n++){const job=await rpc('fd_claim_backup');if(!job)return;try{await storeBackup(job.startsWith('manual:')?'manual':'daily');await rest('backup_jobs?key=eq.'+encodeURIComponent(job),{method:'PATCH',body:JSON.stringify({state:'done',error:null})})}catch{await rest('backup_jobs?key=eq.'+encodeURIComponent(job),{method:'PATCH',body:JSON.stringify({state:'pending',next_attempt_at:Date.now()+60000,error:'文件备份暂未完成，请检查存储配额和权限，稍后会重试。'})});console.error('Background backup export failed');return}}}
+
+function background(promise:Promise<unknown>){const runtime=(globalThis as unknown as {EdgeRuntime?:{waitUntil:(p:Promise<unknown>)=>void}}).EdgeRuntime;if(runtime)runtime.waitUntil(promise);else promise.catch(()=>{})}
 export async function handler(request:Request){
  const origin=request.headers.get('Origin')||'';
- const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,X-Fandian-Client,Authorization,apikey','Access-Control-Expose-Headers':'Retry-After'};
+ const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,X-Fandian-Client,Authorization,apikey,If-None-Match','Access-Control-Expose-Headers':'Retry-After,ETag'};
  if(allowedOrigin(origin))headers['Access-Control-Allow-Origin']=origin;
- const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+ const reply=(body:unknown,status=200)=>new Response(status===304?null:JSON.stringify(body),{status,headers});
  if(origin&&!allowedOrigin(origin))return reply({error:'此来源暂未开放'},403);
  if(request.method==='OPTIONS')return reply({});
- const url=new URL(request.url);
- const path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
+ const url=new URL(request.url),path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
  if(request.method==='GET'&&path==='config')return reply({url:base,publishableKey:publicKey});
- if(!routes.has(request.method+' '+path))return reply({error:'接口不存在'},404);
- let actor:string|null=null;
+ const extra=new Set(['GET review-stats','GET queues','POST queues','GET admin/menu','POST admin/menu','PATCH admin/menu','POST admin/photos','GET admin/backup-snapshot']);
+ if(!routes.has(request.method+' '+path)&&!extra.has(request.method+' '+path))return reply({error:'接口不存在'},404);
  try{
-  if(path.startsWith('admin/')){actor=await administrator(request);if(!actor)return reply({error:'请使用管理员账号登录'},403)}
+  let actor=null;
+  if(path.startsWith('admin/')){actor=await administrator(request);if(!actor)return reply({error:'请使用管理员账号登录'},403);if(path==='admin/session')return reply({ok:true,mfaRequired:actor.mfaRequired,enrollmentRequired:actor.enrollmentRequired});if(actor.enrollmentRequired)return reply({error:'请先绑定双重验证器',code:'mfa_enrollment_required'},403);if(actor.mfaRequired)return reply({error:'请先完成双重验证',code:'mfa_required'},403)}
+  if(path==='admin/photos'){
+   const bytes=await readBytes(request,2*1024*1024);const text=(a:number,b:number)=>new TextDecoder().decode(bytes.slice(a,b));
+   const mime=bytes[0]===137&&text(1,4)==='PNG'?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':text(0,4)==='RIFF'&&text(8,12)==='WEBP'?'image/webp':null;
+   if(!mime)return reply({error:'请选择 JPG、PNG 或 WebP 图片，最大 2 MB'},400);
+   const key=crypto.randomUUID()+({ 'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp'}[mime]);
+   const uploaded=await fetch(base+'/storage/v1/object/menu-photos/'+key,{method:'POST',headers:{...credentials,'Content-Type':mime},body:bytes});if(!uploaded.ok)throw Error('图片上传失败');return reply({photoPath:'/media/menu-photos/'+key},201);
+  }
   let b:Record<string,any>={};
   if(request.method==='GET'){
-   for(const k of ['status','q','offset','key']){const value=url.searchParams.get(k);if(value!==null)b[k]=value}
-   if('offset' in b){const n=Number(b.offset);if(!Number.isSafeInteger(n)||n<0||n>1000000)return reply({error:'页码不正确'},400)}
+   for(const key of ['status','q','offset','key','mealId','view']){const value=url.searchParams.get(key);if(value!==null)b[key]=value}
+   if('offset'in b&&(!Number.isSafeInteger(Number(b.offset))||Number(b.offset)<0||Number(b.offset)>1000000))return reply({error:'页码不正确'},400);
+   if('mealId'in b&&(!Number.isInteger(Number(b.mealId))||Number(b.mealId)<1||Number(b.mealId)>2147483647))return reply({error:'菜品编号不正确'},400);
   }else{
-   // Read with a byte limit even when the client omits or falsifies Content-Length.
-   const limit=path==='reviews'?262144:path==='dishes'?65536:8192;
-   const reader=request.body?.getReader();let size=0;const chunks:Uint8Array[]=[];
-   if(reader){while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return reply({error:'内容过大，请精简后再提交'},413)}chunks.push(value)}}
-   const all=new Uint8Array(size);let pos=0;for(const chunk of chunks){all.set(chunk,pos);pos+=chunk.length}
-   try{b=JSON.parse(new TextDecoder().decode(all))}catch{return reply({error:'提交格式不正确'},400)}
-   const error=validate(request.method,path,b);if(error)return reply({error},400);
+   const bytes=await readBytes(request,path==='reviews'?262144:path==='dishes'||path==='admin/menu'?65536:8192);
+   try{b=JSON.parse(new TextDecoder().decode(bytes))}catch{return reply({error:'提交格式不正确'},400)}
+   if(path==='admin/menu'){const error=validMenu(b,base);if(error)return reply({error},400);if(request.method==='POST'&&!validId(b.requestId))return reply({error:'请求编号不正确'},400);b._identity=dishIdentity(b.name,b.hall,b.location)}
+   else if(path==='queues'){if(!b||!validId(b.id)||!Number.isInteger(b.mealId)||b.mealId<1||!Number.isInteger(b.minutes)||b.minutes<0||b.minutes>120)return reply({error:'请选择正确的排队时间'},400)}
+   else{const error=validate(request.method,path,b);if(error)return reply({error},400)}
   }
-  const client=request.headers.get('X-Fandian-Client');const owner=validId(client)?await sha(client!):null;
+  const client=request.headers.get('X-Fandian-Client'),owner=validId(client)?await sha(client!):null;
   if(!path.startsWith('admin/')&&request.method!=='GET'&&!owner)return reply({error:'请刷新后重试'},400);
-  // Server-side values always replace client-supplied fields.
   if(path==='reviews'&&request.method==='POST')b._moderation=moderationReason(b.text);
   if(path==='dishes'&&request.method==='POST'){b._identity=dishIdentity(b.name,b.hall,b.location);b.launchedOn=b.launchedOn||null}
   if(path==='reports'&&request.method==='POST')b._reportId=await sha(b.reviewId+':'+owner);
-  // Gateway appends its observed address; treat this only as an extra abuse limit.
   const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
-  const data=await rest('rpc/fandian_api',{method:'POST',body:JSON.stringify({p_method:request.method,p_path:path,p_body:b,p_owner:owner,p_actor:actor,p_ip:ip?await opaqueIp(ip):null})});
-  if(data._snapshot){const body=data._snapshot;const snapshot={...body,checksum:await sha(JSON.stringify(body))};headers['Content-Disposition']='attachment; filename="fandian-backup-'+body.createdAt.slice(0,10)+'.json"';return reply(snapshot)}
+  let data=await rpc('fandian_api',{p_method:request.method,p_path:path,p_body:b,p_owner:owner,p_actor:actor?.id||null,p_ip:ip?await opaqueIp(ip):null});
+  if(path==='admin/backups'&&request.method==='GET'&&data.jobs?.some((j:any)=>j.state==='pending'))background(processBackup());
+  if(data._checkBackupJob){delete data._checkBackupJob;background(processBackup())}
+  if(data._createBackup){const job='manual:'+crypto.randomUUID();await rest('backup_jobs',{method:'POST',body:JSON.stringify({key:job})});background(processBackup());data={accepted:true,requestId:job,_status:202}}
+  if(data._object){const snapshot=await loadObject(data._object);data=data._verifyObject?{ok:true,checksum:snapshot.checksum,reviews:snapshot.tables.reviews.length,dishes:snapshot.tables.dishes.length}:{_download:snapshot}}
+  if(data._snapshot||data._export){const body=data._snapshot||data._export;data={_download:{...body,checksum:await sha(JSON.stringify(body))}}}
+  if(data._download){headers['Content-Disposition']='attachment; filename="fandian-backup-'+data._download.createdAt.slice(0,10)+'.json"';return reply(data._download)}
   if(data._verify){const body=data._verify;return reply({ok:true,checksum:await sha(JSON.stringify(body)),reviews:body.tables.reviews.length,dishes:body.tables.dishes.length})}
-  const status=data._status||200;delete data._status;
-  if(status===429)headers['Retry-After']=String(data.retryAfter||60);
+  const status=data._status||200;delete data._status;if(status===429)headers['Retry-After']=String(data.retryAfter||60);
+  if(request.method==='GET'&&['review-stats','queues'].includes(path)&&status===200){headers['Cache-Control']='public, max-age=60, s-maxage=60, stale-while-revalidate=120';headers.ETag='"'+await sha(JSON.stringify(data))+'"';if(request.headers.get('If-None-Match')===headers.ETag)return reply(null,304)}
+  if(request.method==='GET'&&path==='dishes')headers['Cache-Control']='private, max-age=60';
   return reply(data,status);
- }catch(error){console.error('fandian-api failure',error instanceof Error?error.message:'unknown');return reply({error:'服务暂时不可用，请稍后重试。已填写的内容请保留。'},503)}
+ }catch(error){const e=error as Error&{status?:number};console.error('fandian-api failure',e.message);return reply({error:e.status===413?e.message:'服务暂时不可用，请稍后重试。已填写的内容请保留。'},e.status||503)}
 }
 Deno.serve(handler);

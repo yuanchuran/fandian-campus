@@ -1,0 +1,9 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const all=readFileSync('db/changes/operations.sql','utf8'),cut=all.indexOf('create or replace function public.fandian_api(');
+const core=readFileSync('db/changes/core.sql','utf8');const identity=(...parts)=>parts.map(s=>s.normalize('NFKC').toLowerCase().replace(/号/g,'').replace(/[^\p{L}\p{N}]/gu,'').replace(/\d+/g,n=>String(Number(n)))).join('|');const seed=JSON.stringify(JSON.parse(readFileSync('db/catalog-seed.json','utf8')).map(m=>({...m,identity_key:identity(m.name,m.hall,m.location)}))).replaceAll("'","''");
+const columns=['id','identity_key','name','price_cents','hall','location','category','taste','tags','photo_path','notes','launched_on','walk_minutes','walk_verified','hours','hours_verified','available'];
+const insert=`insert into public.menu_items (${columns.join(',')}) select ${columns.join(',')} from jsonb_populate_recordset(null::public.menu_items,'${seed}'::jsonb) on conflict(id) do nothing;\n`;
+const submitted="insert into public.menu_items(id,identity_key,source_dish_id,name,price_cents,hall,location,category,taste,tags,notes,launched_on) select id+1000,identity_key,id,name,price_cents,hall,location,category,taste,jsonb_build_array(taste),notes,launched_on from public.dishes where status='approved' on conflict(id) do nothing;\n";
+const buckets="insert into storage.buckets(id,name,public) values ('fandian-backups','fandian-backups',false),('menu-photos','menu-photos',true) on conflict(id) do nothing;\n";
+const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+'commit;\n';
+writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');

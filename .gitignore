@@ -53,3 +53,10 @@ yarn-error.log*
 # Netlify local links and private migration data
 /.netlify/
 /migration-data/
+
+# Local preview database, storage and tool state
+/preview/node_modules/
+/preview/data/
+/preview/.env*
+/supabase/.temp/
+/supabase/.branches/
