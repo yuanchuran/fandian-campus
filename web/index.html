@@ -102,7 +102,7 @@ function refreshQueues(manual=false){queueTick++;queueUpdated=Date.now();render(
 function filtered(){if(page==='saved')return meals.filter(m=>data.saved.includes(m.id));let list=meals.filter(m=>m.price<=+$('#budget').value&&(+$('#wait').value===99||queueUpper(m)<=+$('#wait').value)&&walk(m)<=+$('#walk').value&&(category==='全部'||m.cat===category||m.tags.includes(category))&&(page!=='all'||!isNewDish(m))&&(page!=='new'||isNewDish(m))&&(page!=='saved'||data.saved.includes(m.id))&&`${m.name}${m.hall}${m.floor}${m.tags.join('')}`.replace(/\s+/g,'').includes($('#search').value.trim().replace(/\s+/g,'')));let sort=$('#sort').value;return list.sort((a,b)=>sort==='near'?walk(a)-walk(b):sort==='cheap'?a.price-b.price:sort==='fast'?queue(a)-queue(b):sort==='rating'?rating(b)-rating(a):score(b)-score(a))}function score(m){return rating(m)*8-walk(m)*1.1-queue(m)*.9-m.price*.15}
 
 
-const REVIEWS_API='https://fandian-campus-2026.enthusiasticcrane256.chatgpt.site/api/reviews';
+const REVIEWS_API='/api/reviews';
 let clientKey;try{clientKey=localStorage.getItem('fandian-client-key');if(!clientKey){clientKey=crypto.randomUUID();localStorage.setItem('fandian-client-key',clientKey)}}catch{clientKey=crypto.randomUUID()}
 const shared={reviews:[],mine:[],stats:{},loaded:false,busy:false,error:false,revision:0};
 function formatServerReview(r){return {...r,rating:Number(r.rating),date:new Date(r.createdAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),localOnly:false}}

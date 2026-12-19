@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {validate,moderationReason,dishIdentity,validDate,allowedOrigin} from '../supabase/functions/fandian-api/validation.mjs';
+const review={id:'valid-review-request-id-00001',mealId:1,rating:5,text:'好'};
+assert.equal(validate('POST','reviews',review),null);
+assert(validate('POST','reviews',{...review,mealId:13}));
+assert(validate('POST','reviews',{...review,mealId:2147483648}));
+assert(validate('POST','reviews',{...review,rating:6}));
+assert(validate('POST','reviews',null));
+assert.equal(moderationReason('https://one.test https://two.test https://three.test'),'包含多个外部链接');
+assert.equal(dishIdentity('番茄盖饭','一食堂','１楼０８号窗口'),dishIdentity('番茄盖饭','一食堂','1楼8窗口'));
+assert(!validDate('2026-02-30','2026-12-19'));
+assert(!validDate('2030-01-01','2026-12-19'));
+assert(allowedOrigin('https://luminous-pasca-641fe4.netlify.app'));
+assert(!allowedOrigin('https://luminous-pasca-641fe4.netlify.app.evil.example'));
+assert(validate('PATCH','admin/dishes',{id:1,status:'rejected',note:''}));
+assert(validate('PATCH','admin/reviews',{id:review.id,status:'hidden',note:' '}));
+assert.equal(validate('PATCH','admin/reviews',{id:review.id,status:'hidden',note:'核实违规'}),null);
+console.log('PASS: request validation, moderation, date/identity normalization, origin restrictions, moderation reasons.');

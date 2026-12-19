@@ -1,0 +1,11 @@
+let configPromise,session=null;
+async function config(){return configPromise??=fetch('/api/config',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('登录服务暂时不可用');return r.json()})}
+export function clearSession(){session=null;sessionStorage.removeItem('fandian-admin-session')}
+function save(s){session={access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at||Math.floor(Date.now()/1000)+(s.expires_in||3600)};sessionStorage.setItem('fandian-admin-session',JSON.stringify(session))}
+async function auth(path,body,token){const c=await config();const response=await fetch(c.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:c.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const data=response.status===204?{}:await response.json();if(!response.ok)throw Error(response.status===400?'邮箱或密码不正确，请检查后重试':data.msg||data.message||'登录未能完成，请稍后重试');return data}
+export async function signIn(email,password){clearSession();save(await auth('token?grant_type=password',{email,password}))}
+export async function signOut(){try{if(session)await auth('logout',undefined,session.access_token)}finally{clearSession()}}
+let refreshing=null;
+async function accessToken(){if(!session)return null;if(session.expires_at*1000<Date.now()+60000){refreshing??=auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token}).then(save).finally(()=>{refreshing=null});try{await refreshing}catch{clearSession();return null}}return session?.access_token}
+export async function restore(){try{session=JSON.parse(sessionStorage.getItem('fandian-admin-session')||'null');return !!await accessToken()}catch{clearSession();return false}}
+export async function api(path,method='GET',body){const token=await accessToken();if(!token){const e=new Error('请先登录');e.status=401;throw e}const response=await fetch('/api'+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});const data=await response.json();if(!response.ok){const e=new Error(data.error||'操作失败，请稍后重试');e.status=response.status;throw e}return data}

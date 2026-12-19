@@ -13,7 +13,9 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "prebuild": "node scripts/sync-frontend.mjs",
-    "test": "node --disable-warning=ExperimentalWarning tests/operations.cjs && node tests/frontend.cjs"
+    "test": "node tests/frontend.cjs && node tests/supabase-validation.mjs",
+    "test:legacy": "node --disable-warning=ExperimentalWarning tests/operations.cjs && node tests/frontend.cjs",
+    "build:netlify": "node scripts/check-netlify.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

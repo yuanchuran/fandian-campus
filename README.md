@@ -1,50 +1,68 @@
 # 饭点 · 校园食堂指南
 
-正式网站：https://luminous-pasca-641fe4.netlify.app/ （保持此域名）
+网站：https://luminous-pasca-641fe4.netlify.app/
 
-运营后台：https://fandian-campus-2026.enthusiasticcrane256.chatgpt.site/admin
+运营后台：https://luminous-pasca-641fe4.netlify.app/admin/
 
-## 代码结构
-
-- `web/index.html`：Netlify 前端，照片已内嵌，无外链图片依赖。
-- `app/api`：云端共享点评、菜品投稿、举报及运营接口。
-- `app/admin`：管理员后台，使用站点托管的身份登录，服务器校验管理员权限。
-- `db/schema.ts`、`drizzle/`：数据库结构与不可变的迁移记录。
-- `lib/backups.ts`：私有 R2 数据备份；`worker/index.ts`：后台自动备份触发。
-- `tests/operations.cjs`：接口权限、防刷、审核、备份恢复验证。
-
-## 本地检查
-
-Node.js 24；运行 `npm ci`、`npm test`、`npm run build`。构建前自动从 `web/index.html` 同步后端页面。
-前端发布目录是 `web`，可上传到原 Netlify 项目，或将原项目连接至本仓库。不要重新创建 Netlify 站点或更改域名。
-后端继续使用现有 Site ID、DB 和 BUCKET；不要新建数据库替换生产数据。
+现用后端为项目所有者账户下的 Supabase（PostgreSQL、Auth、Edge Functions）；前端继续由原 Netlify 项目发布。日常访问和后台管理不依赖 ChatGPT 登录或订阅。
 
 ## 运营
 
-后台有「菜品投稿」「点评管理」「数据备份」三个入口。
-菜品投稿审核通过后才公开；普通点评直接展示，疑似刷屏或推广内容进入待审核。
-点评可搜索、按状态筛选、处理举报、隐藏与恢复。隐藏的点评不计入公开评分；操作保留审计记录。
-基础内容规则不等同于完善的内容安全系统，管理员仍需日常查看举报与待审核内容。
+管理员使用 Supabase Auth 中单独创建的邮箱密码账号登录网站后台。Supabase 控制台账号与网站管理员账号不是同一个登录系统。服务端使用 `admin_accounts` 中的已确认邮箱及绑定用户 ID 逐次授权，不使用可由用户修改的 metadata 判断管理权限。
 
-## 防刷与权限
+- **菜品投稿**：待审核、已发布、未通过；核对菜名、价格、窗口后通过发布，拒绝必须填写原因。
+- **点评管理**：按状态、举报或内容筛选；隐藏必须填写原因，支持恢复公开；公开评分随状态更新。
+- **数据备份**：手动备份、下载、校验；有成功内容写入的日期自动生成一次备份，隐藏/恢复点评前另存一份。不是固定时间每日任务。
 
-所有限制在服务器执行：点评每 15 秒 1 次、每小时 20 次；菜品每分钟 1 次、每天 10 次；举报每分钟 3 次、每天 20 次。
-另有较宽的来源 IP 限额，用于减轻更换访客标识后的连续提交。IP 仅以服务端密钥 HMAC 后的值参与限流，不记录原始 IP。
-同编号重试不重复写入；同访客一分钟内对同一道菜提交完全相同的评分和内容，不重复计票。
-访客标识是匿名设备标识，不是账号登录；这些措施属于基础防刷，不能完全防止代理网络或多设备攻击。
-管理员接口逐次校验身份与同源请求，备份文件不公开。浏览器不持有数据库管理凭据或限流密钥。
+备份保存在同一 Supabase 数据库内的私有 `backups` 表，保留最近 100 份。它不是独立灾难恢复服务，请定期下载到自己控制的其他存储。JSON 备份包含点评、投稿、举报、审计记录及完整性校验；不包含管理员密码、Auth 账号、密钥或限流计数。旧 R2 备份和 D1 数据库仍保留在原 Site 中。
 
-## 数据备份和恢复
+## 当前代码
 
-- 有成功内容写入的日期会自动生成一份备份，使用 Worker `waitUntil` 完成；没有写入的日期不额外创建。这不是固定时间的每日定时任务。
-- 管理员可随时立即备份、下载与校验。点评隐藏/恢复前另做备份。
-- 保留最近 100 份云端快照；建议定期下载一份到独立存储。
-- JSON 包含表结构、点评、投稿、举报和审计记录，并有 SHA-256 完整性校验。限流计数和任务锁不恢复。
-- 在新文件中恢复并校验：`node scripts/restore-backup.mjs backup.json restored.sqlite`。
-- 工具拒绝覆盖已有数据库；生产恢复应先停写、再次备份、在隔离数据库验证，再由管理员安排切换。本项目不会自动覆盖生产数据库。
-- 原数据库与备份存储均依赖现有后端站点；请保留该站点，源码仓库不是数据库备份。
+- `web/index.html`：现有前端，图片内嵌；仅将业务 API 改为同源 `/api/*`，保留原 localStorage 键、访客标识、收藏和页面行为。
+- `web/admin/`：独立管理员登录和运营后台，服务端验证权限；用户内容通过 `textContent` 渲染。
+- `web/_redirects`、`web/_headers`：原 Netlify 站点的 Supabase API 转发与静态安全标头。
+- `supabase/functions/fandian-api/`：服务端接口和请求校验；公开访客接口允许匿名，管理接口逐次验证 Supabase Auth token 和管理员表。
+- `db/supabase-schema.sql`：新建空 PostgreSQL 项目的完整业务结构及事务函数。已经存在的项目应使用新增迁移，不能重复执行建表 SQL。
+- `scripts/import-d1-supabase.mjs`：完整 D1 导出的字段校验、幂等导入 SQL 生成及逐行一致性检查。
+- `scripts/restore-supabase-backup.mjs`：校验新备份并生成只能在空数据库中运行的恢复 SQL，不会自动连接或覆盖生产库。
+- `app/`、`lib/`、`drizzle/`、`worker/index.ts`：保留的旧 Sites/D1 实现，作为迁移前源码档案；不是现用后端。
 
-## 配置与密钥
+Supabase 项目：`oqajwwktmpgxajzwgqas`。数据库表启用 RLS，并撤销 `anon`/`authenticated` 的表及内部函数权限；只有服务端 `service_role` 通过接口访问。前端 publishable key 是公开标识，不能授予管理权限。`service_role` 仅从 Supabase 托管函数的内置环境变量读取，绝不能提交到源码或前端。
 
-托管环境配置 `ADMIN_EMAIL` 和 `RATE_LIMIT_SECRET`，绑定 `DB` 与 `BUCKET`。不要将真实值提交到 GitHub。
-库中不含生产数据库、备份文件、访问令牌、`.env` 或 `.dev.vars`。
+## 防刷
+
+服务端执行：点评每 15 秒一次、每小时 20 次；投稿每分钟一次、每天 10 次；举报每分钟 3 次、每天 20 次。另有来源地址摘要限流，不保存原始 IP。设备标识不是账号认证，这些是基础防刷，不能防止全部代理、多设备或恶意来源行为。编号重试、重复点评和重复举报会去重。
+
+## 检查与发布
+
+现用静态前端和无外部依赖的 Edge Function 不需要构建 Next.js。
+
+```sh
+node scripts/check-netlify.mjs
+node tests/frontend.cjs
+node tests/supabase-validation.mjs
+```
+
+数据库回归：通过受权的 SQL 工具执行 `tests/supabase-operations.sql`。它使用事务并回滚所有测试行，不删除真实业务数据。
+
+Netlify 原项目 ID：`526e7b9b-c2d8-4617-b33e-cf575fd25f69`。发布 `web` 目录，保留该项目，不能新建站点替换域名。`netlify.toml` 声明静态检查命令，`scripts/package-netlify.mjs <绝对输出目录>` 可生成不含旧框架依赖的独立发布包。
+
+Supabase Edge Function 名称为 `fandian-api`，发布目录内的 `index.ts`、`validation.mjs`、`deno.json` 一起上传。`verify_jwt=false` 是为匿名访客接口设置；后台请求依然必须通过函数内部的真实用户校验。不得删除该权限校验。
+
+## 数据恢复与迁移记录
+
+迁移保留原记录编号、毫秒时间戳、评分、内容、投稿审核状态及访客摘要。`migration_receipts` 保存导入批次摘要与记录数量，生产数据文件不进入 GitHub。
+
+切换前打开的旧页面通过原 Sites 站点上的兼容转发 Worker 继续访问新后端；旧 D1 库不再承担业务写入。旧 Site 如需停用，应先确认不再有旧页面使用，不能把它的源码重新部署为旧写入服务。
+
+从 Supabase 备份恢复到**新空项目**：先部署业务结构，再运行：
+
+```sh
+node scripts/restore-supabase-backup.mjs backup.json new-database.sql
+```
+
+复核生成的 SQL，并在隔离数据库导入、校验；另行配置管理员、Auth 和 Edge Function 后再安排切换。当前项目不会自动覆盖生产数据库。
+
+## 费用
+
+本次按用户要求使用 Supabase 免费组织，未升级付费套餐。免费方案仍有存储、流量、活跃项目和运行限制；以 Supabase 和 Netlify 账户中的当前套餐说明为准。GitHub 只备份代码，不能替代业务数据备份。

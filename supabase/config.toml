@@ -1,0 +1,5 @@
+project_id = "fandian-campus"
+[functions.fandian-api]
+verify_jwt = false
+# Public visitor endpoints are anonymous. Each admin operation validates its user
+# token against Supabase Auth AND checks the server-only admin_accounts table.

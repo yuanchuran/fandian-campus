@@ -49,3 +49,7 @@ yarn-error.log*
 *.sqlite
 *.sqlite-*
 !/.env.example
+
+# Netlify local links and private migration data
+/.netlify/
+/migration-data/

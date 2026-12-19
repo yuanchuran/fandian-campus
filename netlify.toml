@@ -1,8 +1,6 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
 [build]
   publish = "web"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
+  command = "node scripts/check-netlify.mjs"
+# Rewrites and headers live in web/_redirects and web/_headers so one-off
+# static uploads and Git deployments publish the same API routing.
