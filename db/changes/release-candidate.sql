@@ -273,4 +273,80 @@ grant execute on function public.fd_stats(),public.fd_menu(public.menu_items),pu
 insert into public.menu_items (id,identity_key,name,price_cents,hall,location,category,taste,tags,photo_path,notes,launched_on,walk_minutes,walk_verified,hours,hours_verified,available) select id,identity_key,name,price_cents,hall,location,category,taste,tags,photo_path,notes,launched_on,walk_minutes,walk_verified,hours,hours_verified,available from jsonb_populate_recordset(null::public.menu_items,'[{"id":1,"name":"招牌鸡肉饭","price_cents":1200,"hall":"一食堂","location":"1 楼 · 03 号窗口","category":"米饭","taste":"口味适中","tags":["分量扎实","清淡"],"photo_path":"/assets/menu/chicken-2356ec44ef54.webp","notes":"午间高峰时段可能需要多等一会。","launched_on":null,"walk_minutes":[4,7,3,11],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"招牌鸡肉饭|一食堂|1楼3窗口"},{"id":2,"name":"豚骨拉面","price_cents":1600,"hall":"二食堂","location":"2 楼 · 06 号窗口","category":"面食","taste":"口味适中","tags":["汤底浓郁","现点现做"],"photo_path":"/assets/menu/ramen-7c531aa26617.webp","notes":"口味偏咸，可向窗口提出少盐需求。","launched_on":null,"walk_minutes":[7,3,8,6],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"豚骨拉面|二食堂|2楼6窗口"},{"id":3,"name":"田园轻食碗","price_cents":1500,"hall":"三食堂","location":"1 楼 · 02 号窗口","category":"清淡","taste":"口味适中","tags":["蔬菜丰富","清淡"],"photo_path":"/assets/menu/salad-80c62e34bbd0.webp","notes":"分量偏轻，饭量大的同学可加一份主食。","launched_on":null,"walk_minutes":[9,5,12,3],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"田园轻食碗|三食堂|1楼2窗口"},{"id":4,"name":"川味香辣拌面","price_cents":1000,"hall":"一食堂","location":"2 楼 · 09 号窗口","category":"面食","taste":"香辣","tags":["香辣","学生价"],"photo_path":"/assets/menu/spicy_noodles-88d42742948a.webp","notes":"含花生，过敏者请先向窗口确认配料。","launched_on":null,"walk_minutes":[4,7,3,11],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"川味香辣拌面|一食堂|2楼9窗口"},{"id":5,"name":"时蔬蛋炒饭","price_cents":900,"hall":"二食堂","location":"1 楼 · 05 号窗口","category":"米饭","taste":"口味适中","tags":["出餐快","清淡"],"photo_path":"/assets/menu/egg_rice-6ada26254036.webp","notes":"含鸡蛋；图片仅为餐食示意。","launched_on":null,"walk_minutes":[7,3,8,6],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"时蔬蛋炒饭|二食堂|1楼5窗口"},{"id":6,"name":"香辣鸡丁盖饭","price_cents":1400,"hall":"三食堂","location":"2 楼 · 11 号窗口","category":"米饭","taste":"香辣","tags":["香辣","下饭"],"photo_path":"/assets/menu/spicy_chicken-a838db0504cd.webp","notes":"现炒出餐较慢，建议预留时间。","launched_on":null,"walk_minutes":[9,5,12,3],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"香辣鸡丁盖饭|三食堂|2楼11窗口"},{"id":7,"name":"菌菇素汤面","price_cents":1100,"hall":"一食堂","location":"1 楼 · 07 号窗口","category":"面食","taste":"口味适中","tags":["清淡","热乎暖胃"],"photo_path":"/assets/menu/mushroom_noodles-bd30f1bc8c7a.webp","notes":"素食或有忌口需求，请现场确认汤底。","launched_on":null,"walk_minutes":[4,7,3,11],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"菌菇素汤面|一食堂|1楼7窗口"},{"id":8,"name":"南瓜谷物沙拉","price_cents":1800,"hall":"三食堂","location":"1 楼 · 02 号窗口","category":"清淡","taste":"口味适中","tags":["清淡","口感丰富"],"photo_path":"/assets/menu/pumpkin_salad-b151d2c1ae50.webp","notes":"评价样本较少，建议结合个人口味选择。","launched_on":null,"walk_minutes":[9,5,12,3],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"南瓜谷物沙拉|三食堂|1楼2窗口"},{"id":9,"name":"麻辣牛肉面","price_cents":1900,"hall":"二食堂","location":"2 楼 · 08 号窗口","category":"面食","taste":"香辣","tags":["香辣","汤浓肉香"],"photo_path":"/assets/menu/beef_noodles-a3c2db1928dd.webp","notes":"辣度较高，且高峰期排队较长。","launched_on":null,"walk_minutes":[7,3,8,6],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"麻辣牛肉面|二食堂|2楼8窗口"},{"id":10,"name":"番茄鸡蛋盖饭","price_cents":1200,"hall":"一食堂","location":"2 楼 · 12 号窗口","category":"米饭","taste":"口味适中","tags":["清淡","酸甜开胃"],"photo_path":"/assets/menu/tomato_egg-114bcdeab9ec.webp","notes":"含鸡蛋；新菜评价较少，可先参考口味标签。","launched_on":"2026-12-14","walk_minutes":[4,7,3,11],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"番茄鸡蛋盖饭|一食堂|2楼12窗口"},{"id":11,"name":"咖喱牛肉饭","price_cents":1800,"hall":"二食堂","location":"1 楼 · 10 号窗口","category":"米饭","taste":"口味适中","tags":["咖喱浓郁","软糯土豆"],"photo_path":"/assets/menu/curry_beef-9edb080a9565.webp","notes":"咖喱有轻微辣味，有忌口请向窗口确认配料。","launched_on":"2026-12-15","walk_minutes":[7,3,8,6],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"咖喱牛肉饭|二食堂|1楼10窗口"},{"id":12,"name":"酸汤水饺","price_cents":1400,"hall":"三食堂","location":"2 楼 · 04 号窗口","category":"面食","taste":"香辣","tags":["香辣","酸爽暖胃"],"photo_path":"/assets/menu/sour_dumplings-403159b64e77.webp","notes":"含小麦及芝麻，馅料请现场确认；可备注少辣。","launched_on":"2026-12-16","walk_minutes":[9,5,12,3],"walk_verified":false,"hours":[["11:00","13:30"],["17:00","19:30"]],"hours_verified":false,"available":true,"identity_key":"酸汤水饺|三食堂|2楼4窗口"}]'::jsonb) on conflict(id) do nothing;
 insert into public.menu_items(id,identity_key,source_dish_id,name,price_cents,hall,location,category,taste,tags,notes,launched_on) select id+1000,identity_key,id,name,price_cents,hall,location,category,taste,jsonb_build_array(taste),notes,launched_on from public.dishes where status='approved' on conflict(id) do nothing;
 insert into storage.buckets(id,name,public) values ('fandian-backups','fandian-backups',false),('menu-photos','menu-photos',true) on conflict(id) do nothing;
+-- Unpublished candidate: private account state, reached only through verified Edge Auth.
+create table if not exists public.user_favorites (
+ user_id uuid not null, menu_id integer not null references public.menu_items(id),
+ active boolean not null default true, updated_at bigint not null,
+ primary key(user_id,menu_id)
+);
+create table if not exists public.user_checkins (
+ user_id uuid not null, hall_key text not null check(hall_key in ('first','second','third')),
+ visited_at bigint check(visited_at>0), updated_at bigint not null,
+ primary key(user_id,hall_key)
+);
+alter table public.user_favorites enable row level security;
+alter table public.user_checkins enable row level security;
+revoke all on public.user_favorites,public.user_checkins from public,anon,authenticated;
+grant all on public.user_favorites,public.user_checkins to service_role;
+
+create or replace function public.fd_member_state(p_user uuid,p_action text,p_body jsonb default '{}') returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare ms bigint:=floor(extract(epoch from clock_timestamp())*1000)::bigint; k text; n integer;item jsonb;mid integer;h text;stamp bigint;begin
+ if p_user is null then return jsonb_build_object('_status',401,'error','请先登录');end if;
+ if p_action not in ('get','favorite','checkin','merge') then return jsonb_build_object('_status',400,'error','操作不正确');end if;
+ -- Serialize only this account; independent item writes never replace another device's list.
+ perform pg_advisory_xact_lock(hashtextextended(p_user::text,17));
+ if p_action<>'get' then
+  k:='member:'||p_user::text;
+  insert into public.rate_limits as rl(key,count,expires_at) values(k,1,((ms/60000)+1)*60000)
+  on conflict(key) do update set count=case when rl.expires_at<=ms then 1 else rl.count+1 end,expires_at=case when rl.expires_at<=ms then excluded.expires_at else rl.expires_at end returning count into n;
+  if n>60 then return jsonb_build_object('_status',429,'error','操作有些频繁，请稍后再试');end if;
+ end if;
+ if p_action='favorite' then
+  if jsonb_typeof(p_body->'menuId') is distinct from 'number' or (p_body->>'menuId')!~'^[0-9]{1,9}$' or jsonb_typeof(p_body->'active') is distinct from 'boolean' then return jsonb_build_object('_status',400,'error','收藏格式不正确');end if;
+  mid:=(p_body->>'menuId')::integer;
+  if not exists(select 1 from public.menu_items where id=mid) then return jsonb_build_object('_status',404,'error','菜品不存在');end if;
+  insert into public.user_favorites(user_id,menu_id,active,updated_at) values(p_user,mid,(p_body->>'active')::boolean,ms)
+  on conflict(user_id,menu_id) do update set active=excluded.active,updated_at=excluded.updated_at;
+ elsif p_action='checkin' then
+  h:=p_body->>'hall';if h is null or h not in ('first','second','third') or jsonb_typeof(p_body->'active') is distinct from 'boolean' then return jsonb_build_object('_status',400,'error','打卡格式不正确');end if;
+  insert into public.user_checkins(user_id,hall_key,visited_at,updated_at) values(p_user,h,case when (p_body->>'active')::boolean then ms else null end,ms)
+  on conflict(user_id,hall_key) do update set visited_at=case when excluded.visited_at is null then null else coalesce(public.user_checkins.visited_at,excluded.visited_at) end,updated_at=excluded.updated_at;
+ elsif p_action='merge' then
+  if jsonb_typeof(p_body->'favorites') is distinct from 'array' or jsonb_typeof(p_body->'checkins') is distinct from 'object' then return jsonb_build_object('_status',400,'error','本机记录格式不正确');end if;
+  if jsonb_array_length(p_body->'favorites')>500 or (select count(*) from jsonb_object_keys(p_body->'checkins'))>3 then return jsonb_build_object('_status',400,'error','本机记录过多，请分次整理');end if;
+  for item in select value from jsonb_array_elements(p_body->'favorites') loop
+   if jsonb_typeof(item)='number' and item::text~'^[0-9]{1,9}$' then
+    mid:=item::text::integer;
+    if exists(select 1 from public.menu_items where id=mid) then
+     insert into public.user_favorites values(p_user,mid,true,ms) on conflict(user_id,menu_id) do nothing;
+    end if;
+   end if;
+  end loop;
+  for h in select jsonb_object_keys(p_body->'checkins') loop
+   if h in ('first','second','third') and jsonb_typeof(p_body->'checkins'->h)='number' and (p_body->'checkins'->>h)~'^[0-9]{1,16}$' then
+    stamp:=(p_body->'checkins'->>h)::bigint;
+    if stamp>0 and stamp<=ms then insert into public.user_checkins values(p_user,h,stamp,ms) on conflict(user_id,hall_key) do nothing;end if;
+   end if;
+  end loop;
+ end if;
+ if p_action<>'get' then
+  insert into public.backup_jobs(key) values('daily:'||to_char(now() at time zone 'Asia/Shanghai','YYYY-MM-DD')) on conflict(key) do nothing;
+ end if;
+ return jsonb_build_object('favorites',coalesce((select jsonb_agg(menu_id order by menu_id) from public.user_favorites where user_id=p_user and active),'[]'),
+  'checkins',coalesce((select jsonb_object_agg(hall_key,visited_at) from public.user_checkins where user_id=p_user and visited_at is not null),'{}'),'syncedAt',ms);
+end $$;
+revoke execute on function public.fd_member_state(uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.fd_member_state(uuid,text,jsonb) to service_role;
+
+create or replace function public.fd_snapshot() returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('format','fandian-postgres-backup-v2','createdAt',now(),'tables',jsonb_build_object(
+ 'menu_items',coalesce((select jsonb_agg(to_jsonb(t) order by id) from public.menu_items t),'[]'),
+ 'reviews',coalesce((select jsonb_agg(to_jsonb(t) order by id) from public.reviews t),'[]'),
+ 'dishes',coalesce((select jsonb_agg(to_jsonb(t) order by id) from public.dishes t),'[]'),
+ 'reports',coalesce((select jsonb_agg(to_jsonb(t) order by id) from public.reports t),'[]'),
+ 'audit_log',coalesce((select jsonb_agg(to_jsonb(t) order by created_at,id) from public.audit_log t),'[]'),
+ 'user_favorites',coalesce((select jsonb_agg(to_jsonb(t) order by user_id,menu_id) from public.user_favorites t),'[]'),
+ 'user_checkins',coalesce((select jsonb_agg(to_jsonb(t) order by user_id,hall_key) from public.user_checkins t),'[]')))
+$$;
 commit;

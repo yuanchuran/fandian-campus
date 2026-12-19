@@ -5,5 +5,6 @@ const columns=['id','identity_key','name','price_cents','hall','location','categ
 const insert=`insert into public.menu_items (${columns.join(',')}) select ${columns.join(',')} from jsonb_populate_recordset(null::public.menu_items,'${seed}'::jsonb) on conflict(id) do nothing;\n`;
 const submitted="insert into public.menu_items(id,identity_key,source_dish_id,name,price_cents,hall,location,category,taste,tags,notes,launched_on) select id+1000,identity_key,id,name,price_cents,hall,location,category,taste,jsonb_build_array(taste),notes,launched_on from public.dishes where status='approved' on conflict(id) do nothing;\n";
 const buckets="insert into storage.buckets(id,name,public) values ('fandian-backups','fandian-backups',false),('menu-photos','menu-photos',true) on conflict(id) do nothing;\n";
-const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+'commit;\n';
-writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');
+const members=readFileSync('db/changes/member-sync.sql','utf8');
+const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+members+'commit;\n';
+writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+members+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');

@@ -3,9 +3,13 @@ mkdirSync('work',{recursive:true});const folder=mkdtempSync('work/restore-v2-'),
 try{
  await source.query("update public.menu_items set notes=$1 where id=1",["保留引号 '、美元 $$ 与中文"]);
  await source.query("insert into public.reviews(id,meal_id,rating,content,author_hash,created_at,status) values ('restore-test-review-000001',1,4,$1,'restore-owner',10,'hidden')",["<b>原始点评 '$$' 不应作为 SQL 执行</b>"]);
+ await source.query("select public.fd_member_state('22222222-2222-4222-8222-222222222222','favorite','{\"menuId\":1,\"active\":true}')");
+ await source.query("select public.fd_member_state('22222222-2222-4222-8222-222222222222','checkin','{\"hall\":\"first\",\"active\":true}')");
  const snapshot=(await source.query('select public.fd_snapshot() as b')).rows[0].b;const checksum=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),file=path.join(folder,'backup.json'),output=path.join(folder,'restore.sql');writeFileSync(file,JSON.stringify({...snapshot,checksum}));
  const run=spawnSync(process.execPath,['scripts/restore-supabase-backup.mjs',file,output],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);
  target=new PGlite();await target.exec('create role anon;create role authenticated;create role service_role bypassrls;');await target.exec(readFileSync('db/supabase-schema.sql','utf8'));await target.exec(readFileSync('db/changes/schema-only.sql','utf8'));await target.exec(readFileSync(output,'utf8'));
+ assert.equal((await target.query('select count(*)::int n from public.user_favorites where active')).rows[0].n,1);
+ assert.equal((await target.query('select count(*)::int n from public.user_checkins where visited_at is not null')).rows[0].n,1);
  assert.equal((await target.query('select count(*)::int n from public.menu_items')).rows[0].n,12);
  assert.equal((await target.query('select notes from public.menu_items where id=1')).rows[0].notes,"保留引号 '、美元 $$ 与中文");
  assert.equal((await target.query('select status from public.reviews')).rows[0].status,'hidden');

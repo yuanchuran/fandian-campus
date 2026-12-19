@@ -17,7 +17,7 @@
  <g fill="#75876c" text-anchor="middle" font-size="17" font-family="sans-serif"><text x="430" y="150">图书馆</text><text x="691" y="74">教学楼</text><text x="761" y="420">学生宿舍</text><text x="183" y="440">体育馆</text><text x="530" y="505" fill="#729c94" font-size="14">校园溪</text><text x="330" y="335" font-size="13">银杏大道</text></g>
  </svg><div class="map-markers"></div><div id="map-origin-dot" class="map-origin-dot"><i></i><span></span></div><span class="map-north">N ↑</span><div class="map-legend"><span><i class="legend-saved">♡</i> 有收藏</span><span><i class="legend-visited">✓</i> 已打卡</span></div></div>
  <aside class="campus-sidebar"><div class="map-origin"><label for="map-origin">我的出发点</label><select id="map-origin"><option value="library">图书馆</option><option value="dorm">学生宿舍</option><option value="teaching">教学楼</option><option value="gym">体育馆</option></select></div><div id="map-hall-panel" aria-live="polite"></div></aside></div>
- <p class="campus-footnote">地图位置为模拟；打卡为自主记录，不验证定位。收藏和打卡保存在当前浏览器。</p>`;
+ <p class="campus-footnote">地图位置为模拟；打卡为自主记录，不验证定位。<span id="map-storage-note">未登录时，收藏和打卡保存在当前浏览器。</span></p>`;
  document.body.append(dialog);
  const q=s=>dialog.querySelector(s);
  const hallMeals=h=>meals.filter(m=>m.hall===h.name);
@@ -26,7 +26,7 @@
  function chooseDefault(){if(!relevant(halls.find(h=>h.id===selected)))selected=(halls.find(relevant)||halls[0]).id}
  function renderMap(){
   if(!dialog.open)return;
-  const h=halls.find(h=>h.id===selected),chosen=hallMeals(h),saved=savedMeals(h),visited=!!visits[h.id],date=visited?new Date(visits[h.id]).toLocaleDateString('zh-CN'):'';
+  q('#map-storage-note').textContent=window.fandianAccount?.active?window.fandianAccount.status:'未登录时，收藏和打卡保存在当前浏览器。';const h=halls.find(h=>h.id===selected),chosen=hallMeals(h),saved=savedMeals(h),visited=!!visits[h.id],date=visited?new Date(visits[h.id]).toLocaleDateString('zh-CN'):'';
   q('#map-progress').textContent='已点亮 '+halls.filter(x=>visits[x.id]).length+' / 3 座食堂';
   q('.map-markers').innerHTML=halls.map(x=>{const count=savedMeals(x).length,v=!!visits[x.id];return `<button class="hall-marker ${x.id===selected?'is-selected':''} ${v?'is-visited':''} ${!relevant(x)?'is-muted':''}" style="left:${x.x}%;top:${x.y}%" data-map-hall="${x.id}" aria-label="${x.name}${v?'，已点亮':''}，收藏 ${count} 道" aria-pressed="${x.id===selected}"><span class="hall-pin">${v?'✓':'饭'}${count?'<b>'+count+'</b>':''}</span><strong>${x.name}</strong></button>`}).join('');
   for(const b of dialog.querySelectorAll('[data-map-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mapMode===mode));
@@ -34,11 +34,12 @@
   const list=mode==='saved'?saved:chosen;
   const visible=relevant(h);
   q('#map-hall-panel').innerHTML=`<div class="map-hall-heading"><span>${h.tag}</span><h3>${h.name}<small>${visited?'已点亮':'待探索'}</small></h3><p>${chosen.length} 道在售 · 收藏 ${saved.length} 道</p></div><button id="map-checkin" class="${visited?'checkin-done':'checkin-button'}" aria-pressed="${visited}">${visited?'✓ 已打卡 · '+date:'✦ 我来过，点亮这里'}</button>${visited?'<button id="map-undo" class="map-undo">撤销这次打卡</button>':''}<div class="map-meals-title">${mode==='saved'?'在这里想吃的':'这里有什么好吃的'}<small>${list.length} 道</small></div>${!visible?'<p class="map-empty">'+(mode==='saved'?'这个食堂还没有收藏。先切到全部食堂，挑一道想吃的吧。':'这个食堂还没点亮。来过后可以在这里打卡。')+'</p>':!list.length?'<p class="map-empty">暂时没有在售菜品，可稍后再来看看。</p>':list.map(m=>`<article class="map-meal"><button data-map-dish="${m.id}" class="map-meal-open">${dishPhoto(m)}<span><strong>${m.name}</strong><small>${m.floor}</small><b>¥${m.price}</b></span></button><button data-map-save="${m.id}" class="map-save ${data.saved.includes(m.id)?'is-saved':''}" aria-label="${data.saved.includes(m.id)?'取消收藏':'收藏'}${m.name}" aria-pressed="${data.saved.includes(m.id)}">${data.saved.includes(m.id)?'♥':'♡'}</button></article>`).join('')}`;
-  q('#map-checkin').onclick=()=>{if(visits[h.id])return;visits[h.id]=Date.now();try{localStorage.setItem(storageKey,JSON.stringify(visits))}catch{delete visits[h.id];toast('当前浏览器无法保存打卡，请检查存储设置');return}renderMap();q('#map-checkin').focus();toast('已点亮'+h.name+'，留下一枚校园足迹')};
-  if(q('#map-undo'))q('#map-undo').onclick=()=>{const previous=visits[h.id];delete visits[h.id];try{localStorage.setItem(storageKey,JSON.stringify(visits))}catch{visits[h.id]=previous;toast('未能保存，请重试');return}renderMap();q('#map-checkin').focus()};
+  q('#map-checkin').onclick=()=>{if(visits[h.id])return;if(window.fandianAccount?.active){window.fandianAccount.checkin(h.id,true);return}visits[h.id]=Date.now();try{localStorage.setItem(storageKey,JSON.stringify(visits))}catch{delete visits[h.id];toast('当前浏览器无法保存打卡，请检查存储设置');return}renderMap();q('#map-checkin').focus();toast('已点亮'+h.name+'，留下一枚校园足迹')};
+  if(q('#map-undo'))q('#map-undo').onclick=()=>{if(window.fandianAccount?.active){window.fandianAccount.checkin(h.id,false);return}const previous=visits[h.id];delete visits[h.id];try{localStorage.setItem(storageKey,JSON.stringify(visits))}catch{visits[h.id]=previous;toast('未能保存，请重试');return}renderMap();q('#map-checkin').focus()};
  }
+ window.campusMapState={get:()=>({...visits}),set:value=>{visits={...value};renderMap()}};
  window.renderCampusMap=renderMap;
- $('#open-campus-map').onclick=()=>{opener=document.activeElement;origin=$('#location').value in places?$('#location').value:'library';q('#map-origin').value=origin;mode=page==='saved'?'saved':'all';chooseDefault();dialog.showModal();renderMap()};
+ $('#open-campus-map').onclick=()=>{opener=document.activeElement;origin=$('#location').value in places?$('#location').value:'library';q('#map-origin').value=origin;mode=page==='saved'?'saved':'all';chooseDefault();dialog.showModal();renderMap();window.fandianAccount?.sync()};
  q('.map-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>opener?.focus());
  q('#map-origin').onchange=e=>{origin=e.target.value;renderMap()};
  dialog.addEventListener('click',e=>{const tab=e.target.closest('[data-map-mode]');if(tab){mode=tab.dataset.mapMode;chooseDefault();renderMap();return}const marker=e.target.closest('[data-map-hall]');if(marker){selected=marker.dataset.mapHall;renderMap();q('[data-map-hall="'+selected+'"]').focus();return}const favorite=e.target.closest('[data-map-save]');if(favorite){const id=favorite.dataset.mapSave;save(+id);renderMap();(q('[data-map-save="'+id+'"]')||q('[data-map-mode="'+mode+'"]')).focus();return}const dish=e.target.closest('[data-map-dish]');if(dish){dialog.close();openDetail(+dish.dataset.mapDish)}});

@@ -8,6 +8,11 @@ const sha=async(s:string)=>hex(await crypto.subtle.digest('SHA-256',encoder.enco
 const credentials={apikey:serviceKey,Authorization:'Bearer '+serviceKey};
 async function rest(path:string,options:RequestInit={}){const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{...credentials,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error('Database request failed: '+r.status);return r.status===204?null:await r.json()}
 async function rpc(name:string,args:Record<string,unknown>={}){return rest('rpc/'+name,{method:'POST',body:JSON.stringify(args)})}
+async function member(request:Request){
+ const auth=request.headers.get('Authorization')||'';if(!/^Bearer [a-zA-Z0-9_.-]+$/.test(auth))return null;
+ const r=await fetch(base+'/auth/v1/user',{headers:{apikey:publicKey,Authorization:auth}});if(!r.ok)return null;
+ const user=await r.json();return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(user.id||'')&&user.email_confirmed_at&&!user.is_anonymous?user:null;
+}
 async function administrator(request:Request){
  const auth=request.headers.get('Authorization')||'';if(!/^Bearer [a-zA-Z0-9_.-]+$/.test(auth))return null;
  const r=await fetch(base+'/auth/v1/user',{headers:{apikey:publicKey,Authorization:auth}});if(!r.ok)return null;
@@ -49,13 +54,25 @@ async function processBackup(){for(let n=0;n<3;n++){const job=await rpc('fd_clai
 function background(promise:Promise<unknown>){const runtime=(globalThis as unknown as {EdgeRuntime?:{waitUntil:(p:Promise<unknown>)=>void}}).EdgeRuntime;if(runtime)runtime.waitUntil(promise);else promise.catch(()=>{})}
 export async function handler(request:Request){
  const origin=request.headers.get('Origin')||'';
- const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,X-Fandian-Client,Authorization,apikey,If-None-Match','Access-Control-Expose-Headers':'Retry-After,ETag'};
+ const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,X-Fandian-Client,Authorization,apikey,If-None-Match','Access-Control-Expose-Headers':'Retry-After,ETag'};
  if(allowedOrigin(origin))headers['Access-Control-Allow-Origin']=origin;
  const reply=(body:unknown,status=200)=>new Response(status===304?null:JSON.stringify(body),{status,headers});
  if(origin&&!allowedOrigin(origin))return reply({error:'此来源暂未开放'},403);
  if(request.method==='OPTIONS')return reply({});
  const url=new URL(request.url),path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
  if(request.method==='GET'&&path==='config')return reply({url:base,publishableKey:publicKey});
+ if(path.startsWith('me/')){
+  try{
+   const actions:Record<string,string>={'GET me/state':'get','PUT me/favorite':'favorite','PUT me/checkin':'checkin','POST me/merge':'merge'};
+   const action=actions[request.method+' '+path];if(!action)return reply({error:'接口不存在'},404);
+   const user=await member(request);if(!user)return reply({error:'请先登录已验证邮箱的账号'},401);
+   let body:Record<string,unknown>={};if(action!=='get'){try{body=JSON.parse(new TextDecoder().decode(await readBytes(request,32768)))}catch(e){if((e as any).status===413)throw e;return reply({error:'提交格式不正确'},400)}}
+   const fields:Record<string,string[]>={get:[],favorite:['menuId','active'],checkin:['hall','active'],merge:['favorites','checkins']};
+   if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!fields[action].includes(k)))return reply({error:'提交字段不正确'},400);
+   const result=await rpc('fd_member_state',{p_user:user.id,p_action:action,p_body:body});const status=result._status||200;delete result._status;
+   if(action!=='get'&&status===200)background(processBackup());return reply(result,status);
+  }catch(e){return reply({error:'账号同步暂时失败，请稍后重试'},(e as any).status||503)}
+ }
  const extra=new Set(['GET review-stats','GET queues','POST queues','GET admin/menu','POST admin/menu','PATCH admin/menu','POST admin/photos','GET admin/backup-snapshot']);
  if(!routes.has(request.method+' '+path)&&!extra.has(request.method+' '+path))return reply({error:'接口不存在'},404);
  try{
