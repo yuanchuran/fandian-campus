@@ -8,9 +8,12 @@ try{
  await source.query("select public.fd_reviews('claim','{}','restore-owner','22222222-2222-4222-8222-222222222222',null)");
  await source.query("select public.fd_reviews('patch',$1,'restore-owner','22222222-2222-4222-8222-222222222222',null)",[{id:'restore-test-review-000001',version:1,rating:4,text:"<b>原始点评 '$$' 不应作为 SQL 执行</b>",tags:['偏油']}]);
  await source.query("insert into public.submission_photos(id,author_hash,object_key,mime,created_at,ready) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','photo-owner','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp','image/webp',10,true)");
+ await source.exec("insert into public.review_photos(id,user_id,object_key,mime,created_at,ready,review_id) values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp','image/webp',10,true,'restore-test-review-000001');update public.reviews set photo_ids='[\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"]' where id='restore-test-review-000001';");
  const snapshot=(await source.query('select public.fd_snapshot() as b')).rows[0].b;const checksum=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),file=path.join(folder,'backup.json'),output=path.join(folder,'restore.sql');writeFileSync(file,JSON.stringify({...snapshot,checksum}));
  const run=spawnSync(process.execPath,['scripts/restore-supabase-backup.mjs',file,output],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);
  target=new PGlite();await target.exec('create role anon;create role authenticated;create role service_role bypassrls;create schema storage;create table storage.buckets(id text primary key,name text,public boolean);');await target.exec(readFileSync('db/supabase-schema.sql','utf8'));await target.exec(readFileSync('db/changes/schema-only.sql','utf8'));await target.exec(readFileSync(output,'utf8'));
+ assert.equal((await target.query('select count(*)::int n from public.review_photos')).rows[0].n,1);
+ assert.deepEqual((await target.query('select photo_ids from public.reviews')).rows[0].photo_ids,['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']);
  assert.equal((await target.query('select count(*)::int n from public.submission_photos')).rows[0].n,1);
  assert.equal((await target.query('select count(*)::int n from public.user_favorites where active')).rows[0].n,1);
  assert.equal((await target.query('select count(*)::int n from public.user_checkins where visited_at is not null')).rows[0].n,1);

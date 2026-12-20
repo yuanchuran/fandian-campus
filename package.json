@@ -11,14 +11,15 @@
     "build": "node scripts/check-netlify.mjs",
     "build:netlify": "node scripts/check-netlify.mjs",
     "db:prepare": "node scripts/prepare-operations-release.mjs",
-    "test": "node tests/frontend.cjs && node tests/supabase-validation.mjs && node tests/operations-v2.mjs && node tests/restore-v2.mjs && node tests/member-sync.mjs && node tests/review-experience.mjs && node tests/submission-photo-security.mjs",
+    "test": "node tests/frontend.cjs && node tests/supabase-validation.mjs && node tests/operations-v2.mjs && node tests/restore-v2.mjs && node tests/member-sync.mjs && node tests/review-experience.mjs && node tests/submission-photo-security.mjs && node tests/review-photos.mjs",
     "test:browser": "node tests/preview-browser.cjs",
     "backup:offsite": "node scripts/offsite-backup.mjs",
     "test:map": "node tests/campus-map.cjs",
     "test:members": "node tests/member-browser.cjs",
     "test:map-layout": "node tests/map-layout.cjs",
     "test:photos": "node tests/submission-photos.cjs",
-    "test:reviews": "node tests/review-browser.cjs"
+    "test:reviews": "node tests/review-browser.cjs",
+    "test:review-photos": "node tests/review-photo-browser.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

@@ -27,13 +27,13 @@ async function administrator(request:Request){
 async function opaqueIp(ip:string){const key=await crypto.subtle.importKey('raw',encoder.encode(serviceKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(ip)))}
 async function readBytes(request:Request,limit:number){const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Object.assign(Error('内容过大，请精简或压缩后重试'),{status:413})}chunks.push(value)}const all=new Uint8Array(size);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}return all}
 function imageType(bytes:Uint8Array){const text=(a:number,b:number)=>new TextDecoder().decode(bytes.slice(a,b));return bytes[0]===137&&text(1,4)==='PNG'?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':text(0,4)==='RIFF'&&text(8,12)==='WEBP'?'image/webp':null}
-async function cleanUnusedPhotos(){try{const expired=await rpc('fd_photo',{p_action:'expired',p_id:null});for(const p of expired.photos||[]){if(!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(p.key))continue;const r=await fetch(base+'/storage/v1/object/submission-photos/'+p.key,{method:'DELETE',headers:credentials});if(r.ok||r.status===404)await rpc('fd_photo',{p_action:'purge',p_id:p.id})}}catch{console.error('Unused photo cleanup deferred')}}
+async function cleanUnusedPhotos(){try{for(const [fn,bucket] of [['fd_photo','submission-photos'],['fd_review_photo','review-photos']]){const expired=await rpc(fn,{p_action:'expired',p_id:null});for(const p of expired.photos||[]){if(!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(p.key))continue;const r=await fetch(base+'/storage/v1/object/'+bucket+'/'+p.key,{method:'DELETE',headers:credentials});if(r.ok||r.status===404)await rpc(fn,{p_action:'purge',p_id:p.id})}}}catch{console.error('Unused photo cleanup deferred')}}
 async function objectRequest(key:string,options:RequestInit={}){const r=await fetch(base+'/storage/v1/object/fandian-backups/'+key,{...options,headers:{...credentials,...(options.headers||{})}});if(!r.ok)throw Error('Private backup storage unavailable: '+r.status);return r}
 async function storeBackup(kind='manual'){
  const snapshot=await rpc('fd_snapshot');
- const photoKeys:string[]=[...new Set<string>(snapshot.tables.menu_items.map((m:any)=>m.photo_path).filter((p:any)=>typeof p==='string'&&p.startsWith('/media/menu-photos/')).map((p:string)=>p.slice('/media/menu-photos/'.length)).concat((snapshot.tables.submission_photos||[]).map((p:any)=>'submission/'+p.object_key)))];
+ const photoKeys:string[]=[...new Set<string>(snapshot.tables.menu_items.map((m:any)=>m.photo_path).filter((p:any)=>typeof p==='string'&&p.startsWith('/media/menu-photos/')).map((p:string)=>p.slice('/media/menu-photos/'.length)).concat((snapshot.tables.submission_photos||[]).map((p:any)=>'submission/'+p.object_key),(snapshot.tables.review_photos||[]).map((p:any)=>'review/'+p.object_key)))];
  const createdMirrors:string[]=[];
- for(const photo of photoKeys){if(!/^(submission\/)?[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(photo))throw Error('Invalid photo reference');const mirror=await fetch(base+'/storage/v1/object/fandian-backups/media/'+photo,{method:'HEAD',headers:credentials});if(mirror.status===404){const image=await fetch(base+'/storage/v1/object/'+(photo.startsWith('submission/')?'submission-photos/'+photo.slice(11):'menu-photos/'+photo),{headers:credentials});if(!image.ok)throw Error('Referenced photo unavailable');const bytes=await image.arrayBuffer();await objectRequest('media/'+photo,{method:'POST',headers:{'Content-Type':image.headers.get('Content-Type')||'application/octet-stream'},body:bytes});createdMirrors.push(photo)}else if(!mirror.ok)throw Error('Photo backup storage unavailable')}
+ for(const photo of photoKeys){if(!/^((submission|review)\/)?[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(photo))throw Error('Invalid photo reference');const mirror=await fetch(base+'/storage/v1/object/fandian-backups/media/'+photo,{method:'HEAD',headers:credentials});if(mirror.status===404){const image=await fetch(base+'/storage/v1/object/'+(photo.startsWith('submission/')?'submission-photos/'+photo.slice(11):photo.startsWith('review/')?'review-photos/'+photo.slice(7):'menu-photos/'+photo),{headers:credentials});if(!image.ok)throw Error('Referenced photo unavailable');const bytes=await image.arrayBuffer();await objectRequest('media/'+photo,{method:'POST',headers:{'Content-Type':image.headers.get('Content-Type')||'application/octet-stream'},body:bytes});createdMirrors.push(photo)}else if(!mirror.ok)throw Error('Photo backup storage unavailable')}
  const checksum=await sha(JSON.stringify(snapshot));const body={...snapshot,checksum};
  const bytes=await new Response(new Blob([JSON.stringify(body)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
  const key=new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomUUID()+'.json.gz';const objectKey='snapshots/'+key;
@@ -45,7 +45,7 @@ async function storeBackup(kind='manual'){
  const kept=await rest('backups?select=photo_keys&object_key=not.is.null&order=created_at.desc,key.desc&limit=30');const keepPhotos=new Set(kept.flatMap((x:any)=>x.photo_keys||[]));
  const old=await rest('backups?select=key,object_key,photo_keys&object_key=not.is.null&order=created_at.desc,key.desc&offset=30');
  const removePhotos=new Set<string>();for(const item of old){await objectRequest(item.object_key,{method:'DELETE'});await rest('backups?key=eq.'+encodeURIComponent(item.key),{method:'DELETE'});for(const p of item.photo_keys||[])if(!keepPhotos.has(p))removePhotos.add(p)}
- for(const p of removePhotos)if(/^(submission\/)?[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(p))await objectRequest('media/'+p,{method:'DELETE'});
+ for(const p of removePhotos)if(/^((submission|review)\/)?[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(p))await objectRequest('media/'+p,{method:'DELETE'});
  }catch{console.error('Backup retention cleanup deferred; verified new backup remains available')}
 
  return {key,createdAt:new Date().toISOString(),reviews:meta.reviews_count,dishes:meta.dishes_count,menu:meta.menu_count};
@@ -63,28 +63,28 @@ export async function handler(request:Request){
  if(request.method==='OPTIONS')return reply({});
  const url=new URL(request.url),path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
  if(request.method==='GET'&&path==='config')return reply({url:base,publishableKey:publicKey});
- const photoRoute=['submission-photos','admin/submission-photos'].includes(path)||/^dish-cover\/[0-9a-f-]{36}$/.test(path);
+ const photoRoute=['submission-photos','admin/submission-photos','review-photos','admin/review-photos'].includes(path)||/^(dish-cover|review-image)\/[0-9a-f-]{36}$/.test(path);
  if(photoRoute){try{
-  const published=path.startsWith('dish-cover/'),admin=path.startsWith('admin/');let actor=null;
+  const reviewPhoto=path.includes('review-'),published=path.startsWith('dish-cover/')||path.startsWith('review-image/'),admin=path.startsWith('admin/');let actor=null;const user=reviewPhoto&&!published&&!admin?await member(request):null;if(reviewPhoto&&!published&&!admin&&!user)return reply({error:'登录后即可上传或查看自己的点评图片'},401);
   if(admin){actor=await administrator(request);if(!actor||actor.mfaRequired||actor.enrollmentRequired)return reply({error:'请完成管理员登录和双重验证'},403)}
   if((published||admin)&&request.method!=='GET'||!['GET','POST','DELETE'].includes(request.method))return reply({error:'操作不支持'},405);
   const client=request.headers.get('X-Fandian-Client'),owner=validId(client)?await sha(client!):null;
-  if(!published&&!admin&&!owner)return reply({error:'请刷新后重试'},400);
+  if(!reviewPhoto&&!published&&!admin&&!owner)return reply({error:'请刷新后重试'},400);
   const id=request.method==='POST'?crypto.randomUUID():published?path.split('/')[1]:url.searchParams.get('id');
   if(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply({error:'图片编号不正确'},400);
   let bytes:Uint8Array|undefined,mime:string|null=null;
   if(request.method==='POST'){bytes=await readBytes(request,2*1024*1024);mime=imageType(bytes);if(!mime)return reply({error:'请选择 JPG、PNG 或 WebP 图片，最大 2 MB'},400)}
   const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
   const args={p_action:request.method==='POST'?'reserve':request.method==='DELETE'?'remove':published?'published':'get',p_id:id,p_owner:owner,p_actor:actor?.id||null,p_mime:mime,p_ip:ip?await opaqueIp(ip):null};
-  const photo=await rpc('fd_photo',args);if(photo._status){const status=photo._status;delete photo._status;return reply(photo,status)}
-  const storageUrl=base+'/storage/v1/object/submission-photos/'+photo.key;
+  const photoRpc=reviewPhoto?'fd_review_photo':'fd_photo';const photoArgs=reviewPhoto?{p_action:args.p_action,p_id:id,p_user:user?.id||null,p_actor:args.p_actor,p_mime:mime,p_ip:args.p_ip}:args;const photo=await rpc(photoRpc,photoArgs);if(photo._status){const status=photo._status;delete photo._status;return reply(photo,status)}
+  const storageUrl=base+'/storage/v1/object/'+(reviewPhoto?'review-photos':'submission-photos')+'/'+photo.key;
   if(request.method==='POST'){
    const uploaded=await fetch(storageUrl,{method:'POST',headers:{...credentials,'Content-Type':mime!},body:bytes});if(!uploaded.ok)throw Error('Photo upload failed');
-   background(cleanUnusedPhotos());const ready=await rpc('fd_photo',{...args,p_action:'ready'});if(ready._status)throw Error('Photo finalization failed');return reply({id,mime},201);
+   background(cleanUnusedPhotos());const ready=await rpc(photoRpc,{...photoArgs,p_action:'ready'});if(ready._status)throw Error('Photo finalization failed');return reply({id,mime},201);
   }
   if(request.method==='DELETE'){const removed=await fetch(storageUrl,{method:'DELETE',headers:credentials});if(!removed.ok&&removed.status!==404)throw Error('Photo deletion failed');return reply({ok:true})}
   const image=await fetch(storageUrl,{headers:credentials});if(!image.ok)return reply({error:'图片暂时无法加载'},404);
-  return new Response(image.body,{headers:{...headers,'Content-Type':photo.mime,'Cache-Control':published?'public, max-age=60':'private, no-store','Content-Security-Policy':"default-src 'none'; sandbox"}});
+  return new Response(image.body,{headers:{...headers,'Content-Type':photo.mime,'Cache-Control':published&&!reviewPhoto?'public, max-age=60':'private, no-store','Content-Security-Policy':"default-src 'none'; sandbox"}});
  }catch(e){return reply({error:(e as any).status===413?'每张图片最大 2 MB':'图片操作未完成，请稍后重试'},(e as any).status||503)}}
  if(path==='reviews'||path==='reviews/claim'){
   try{
@@ -98,12 +98,13 @@ export async function handler(request:Request){
     for(const k of ['mealId','view','rating','tag','offset']){const v=url.searchParams.get(k);if(v!==null)body[k]=v}
     for(const k of ['mealId','offset'])if(k in body&&(!/^\d{1,9}$/.test(body[k])||Number(body[k])>(k==='offset'?1000000:2147483647)))return reply({error:'菜品或页码不正确'},400);
    }else{try{body=JSON.parse(new TextDecoder().decode(await readBytes(request,16384)))}catch(e){if((e as any).status===413)throw e;return reply({error:'提交格式不正确'},400)}}
-   const allowed:Record<string,string[]>={get:['mealId','view','rating','tag','offset'],post:['id','mealId','rating','text','tags'],patch:['id','version','rating','text','tags'],claim:[],delete:['id']};
+   const allowed:Record<string,string[]>={get:['mealId','view','rating','tag','offset'],post:['id','mealId','rating','text','tags','photoIds'],patch:['id','version','rating','text','tags','photoIds'],claim:[],delete:['id']};
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!allowed[action].includes(k)))return reply({error:'提交字段不正确'},400);
    if(['post','patch'].includes(action)){
     if(!validId(body.id)||!Number.isInteger(body.rating)||body.rating<1||body.rating>5||typeof body.text!=='string'||body.text.length>2000||!Array.isArray(body.tags)||body.tags.length>5||new Set(body.tags).size!==body.tags.length||body.tags.some((t:any)=>!['味道好','分量足','性价比高','偏油','偏咸','出餐慢'].includes(t)))return reply({error:'请检查评分、文字和点评标签'},400);
     if(action==='post'&&(!Number.isInteger(body.mealId)||body.mealId<1||body.mealId>2147483647))return reply({error:'菜品编号不正确'},400);
     if(action==='patch'&&(!Number.isInteger(body.version)||body.version<1))return reply({error:'请刷新点评后再修改'},400);
+    if(body.photoIds!==undefined&&(!Array.isArray(body.photoIds)||body.photoIds.length>6||new Set(body.photoIds).size!==body.photoIds.length||body.photoIds.some((id:any)=>typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))))return reply({error:'最多上传 6 张有效图片'},400);
     body._moderation=moderationReason(body.text);
    }
    if(action==='delete'&&!validId(body.id))return reply({error:'点评编号不正确'},400);
@@ -155,7 +156,7 @@ export async function handler(request:Request){
   if(path==='admin/dishes'&&request.method==='PATCH'&&b.status==='approved'&&!b.coverPhotoId&&/^\/media\/menu-photos\/[a-zA-Z0-9.-]+\.(png|jpg|jpeg|webp)$/.test(b.coverPath||'')){const r=await fetch(base+'/storage/v1/object/menu-photos/'+b.coverPath.split('/').at(-1),{method:'HEAD',headers:credentials});if(!r.ok)return reply({error:'封面不存在，请重新上传'},400)}
   if(path==='reports'&&request.method==='POST')b._reportId=await sha(b.reviewId+':'+owner);
   const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
-  let data=await rpc(['dishes','admin/dishes'].includes(path)?'fd_submission_api':'fandian_api',{p_method:request.method,p_path:path,p_body:b,p_owner:owner,p_actor:actor?.id||null,p_ip:ip?await opaqueIp(ip):null});
+  let data=await rpc(['dishes','admin/dishes'].includes(path)?'fd_submission_api':path==='admin/reviews'?'fd_review_admin_api':'fandian_api',{p_method:request.method,p_path:path,p_body:b,p_owner:owner,p_actor:actor?.id||null,p_ip:ip?await opaqueIp(ip):null});
   if(path==='admin/backups'&&request.method==='GET'&&data.jobs?.some((j:any)=>j.state==='pending'))background(processBackup());
   if(data._checkBackupJob){delete data._checkBackupJob;background(processBackup())}
   if(data._createBackup){const job='manual:'+crypto.randomUUID();await rest('backup_jobs',{method:'POST',body:JSON.stringify({key:job})});background(processBackup());data={accepted:true,requestId:job,_status:202}}

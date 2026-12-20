@@ -1,0 +1,24 @@
+import {openDatabase} from '../preview/database.mjs';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import {mkdtempSync,writeFileSync,readFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';
+const db=await openDatabase(),a='22222222-2222-4222-8222-222222222222',b='33333333-3333-4333-8333-333333333333';
+const photo=async(action,id,user=a,mime=null)=>(await db.query('select public.fd_review_photo($1,$2,$3,null,$4,null) r',[action,id,user,mime])).rows[0].r;
+const review=async(action,body={},user=a)=>(await db.query('select public.fd_reviews($1,$2,null,$3,null) r',[action,body,user])).rows[0].r;
+try{
+ const initial=(await db.query('select public.fd_snapshot() s')).rows[0].s;await db.exec("insert into public.reviews(id,meal_id,rating,content,author_hash,created_at) values('legacy-preserve-photo-test',1,4,'旧点评原文','legacy-owner',123);");
+ const x=randomUUID(),y=randomUUID();for(const id of [x,y]){assert(!(await photo('reserve',id,a,'image/webp'))._status);await photo('ready',id)}
+ assert.equal((await photo('get',x,b))._status,404);assert.equal((await photo('published',x,null))._status,404);
+ const id=randomUUID(),payload={id,mealId:1,rating:5,text:'',tags:['分量足'],photoIds:[x,y]};
+ assert.equal((await review('post',payload,null))._status,401);assert.equal((await review('post',payload,b))._status,400);
+ let r=(await review('post',payload)).review;assert.equal(r.photos.length,2);assert.equal((await review('post',payload)).review.version,1,'Network retry must not duplicate a review');assert(!(await photo('published',x,null))._status);
+ assert.equal((await review('get',{rating:'photos',mealId:1})).total,1);assert.equal((await review('get',{mealId:1})).counts.photos,1);
+ const at=r.createdAt;r=(await review('patch',{id,version:1,rating:5,text:'',tags:['分量足'],photoIds:[y]})).review;assert.equal(r.version,2,'Image-only changes increment the optimistic version');assert.equal(r.createdAt,at);assert.equal(r.photos.length,1);assert.equal((await photo('published',x,null))._status,404,'Removed historical photos are not public');assert(!(await photo('get',x))._status,'Original author can still access archived attachment');
+ assert.equal((await review('patch',{id,version:1,rating:5,text:'陈旧编辑',tags:[],photoIds:[y]}))._status,409);assert.equal((await review('patch',{id,version:2,rating:1,text:'窃改',tags:[],photoIds:[]},b))._status,403);
+ const archive=(await db.query('select before_data from public.review_versions where review_id=$1',[id])).rows;assert.deepEqual(archive[0].before_data.photo_ids,[x,y]);
+ const foreign=(await review('post',{...payload,id:randomUUID(),mealId:2}))._status;assert.equal(foreign,400,'A photo cannot be attached to another review');
+ await db.query("update public.reviews set status='hidden' where id=$1",[id]);assert.equal((await photo('published',y,null))._status,404);assert.equal((await review('get',{rating:'photos',mealId:1})).total,0);r=(await review('patch',{id,version:2,rating:4,text:'隐藏后编辑',tags:[],photoIds:[y]})).review;assert.equal(r.status,'hidden');
+ const admin=(await db.query("select public.fd_review_admin_api('GET','admin/reviews','{}',null,'admin',null) r")).rows[0].r;assert.equal(admin.reviews.find(r=>r.id===id).photos.length,1);
+ const snapshot=(await db.query('select public.fd_snapshot() s')).rows[0].s;assert.equal(snapshot.tables.review_photos.length,2);assert.equal(snapshot.tables.reviews.find(r=>r.id==='legacy-preserve-photo-test').created_at,123);assert.equal(snapshot.tables.reviews.find(r=>r.id==='legacy-preserve-photo-test').content,'旧点评原文');
+ const dir=mkdtempSync('work/review-photo-restore-'),file=dir+'/snapshot.json',out=dir+'/restore.sql';writeFileSync(file,JSON.stringify({...snapshot,checksum:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')}));const generated=spawnSync(process.execPath,['scripts/restore-supabase-backup.mjs',file,out],{encoding:'utf8'});assert.equal(generated.status,0,generated.stderr);assert(readFileSync(out,'utf8').includes('insert into public.review_photos'));
+ const legacy=(await db.query("select to_jsonb(r)-'photo_ids' v from public.reviews r where id='legacy-preserve-photo-test'")).rows[0].v;assert.equal(legacy.rating,4);
+ const noAccess=(await db.query("select relrowsecurity,has_table_privilege('anon','public.review_photos','SELECT') a,has_function_privilege('authenticated','public.fd_review_photo(text,uuid,uuid,text,text,text)','EXECUTE') u from pg_class where oid='public.review_photos'::regclass")).rows[0];assert(noAccess.relrowsecurity&&!noAccess.a&&!noAccess.u);
+ console.log('PASS: private review attachments, owner/account authorization, idempotency, image-only edits/version conflicts, removed-image history, hidden-image protection, photo filter, admin access, legacy preservation and backup restore generation.');
+}finally{await db.close()}

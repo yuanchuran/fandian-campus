@@ -8,5 +8,6 @@ const buckets="insert into storage.buckets(id,name,public) values ('fandian-back
 const members=readFileSync('db/changes/member-sync.sql','utf8');
 const reviews=readFileSync('db/changes/review-experience.sql','utf8');
 const photos=readFileSync('db/changes/submission-photos.sql','utf8');
-const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+members+reviews+photos+'commit;\n';
-writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+members+reviews+photos+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');
+const reviewPhotos=readFileSync('db/changes/review-photos.sql','utf8');
+const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+members+reviews+photos+reviewPhotos+'commit;\n';
+writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+members+reviews+photos+reviewPhotos+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');

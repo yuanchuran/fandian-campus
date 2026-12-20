@@ -1,7 +1,8 @@
 import {coverPicker,clearSubmissionPhotos} from './submission-photos.js';
 import {loadMenu,bindMenu} from './menu.js';
 import {showChallenge,loadSecurity,bindSecurity} from './security.js';
-import {api,signIn,signOut,restore,clearSession,config,previewSignIn,recoveryFromUrl} from './session.js';
+import {api,signIn,signOut,restore,clearSession,config,previewSignIn,recoveryFromUrl,reviewPhoto} from './session.js';
+window.fetchPrivateReviewPhoto=reviewPhoto;
 const $=s=>document.querySelector(s),message=t=>{$('#message').textContent=t;if($('#menu-editor')?.open)$('#menu-editor-message').textContent=t};
 const when=t=>new Date(t).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
 const labels={pending:'待审核',approved:'已发布',rejected:'未通过',visible:'已公开',hidden:'已隐藏'};
@@ -13,13 +14,14 @@ function button(text,action,primary=false){const el=element('button',text,primar
 function card(title,status){const el=element('article');el.append(element('h3',title),element('span',labels[status]||status,'status'));return el}
 function noteField(el,placeholder){const label=element('label','处理说明');const input=element('textarea');input.placeholder=placeholder;label.append(input);el.append(label);return input}
 async function perform(action){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await action()}catch(e){message(e.message);if(e.code==='mfa_enrollment_required')await loggedIn();else if(e.code==='mfa_required')await showChallenge(loggedIn);else if(e.status===401||e.status===403){clearSession();showLogin()}}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.locked==='true');$('#prev').disabled=offset===0;$('#next').disabled=offset+50>=total}}
-function showLogin(){clearSubmissionPhotos();$('#dish-list').replaceChildren();for(const id of ['mfa-login','forgot','new-password'])$('#'+id).hidden=true;$('#workspace').hidden=true;$('#login').hidden=false;$('#logout').hidden=true}
+function showLogin(){window.clearReviewPhotoCache?.();clearSubmissionPhotos();$('#dish-list').replaceChildren();for(const id of ['mfa-login','forgot','new-password'])$('#'+id).hidden=true;$('#workspace').hidden=true;$('#login').hidden=false;$('#logout').hidden=true}
 async function loggedIn(){const status=await api('/admin/session');if(status.mfaRequired){await showChallenge(loggedIn);return}$('#login').hidden=true;$('#workspace').hidden=false;$('#logout').hidden=false;for(const b of document.querySelectorAll('[data-tab]')){b.dataset.locked=String(!!status.enrollmentRequired&&b.dataset.tab!=='security');b.disabled=b.dataset.locked==='true'}if(status.enrollmentRequired){tab='security';for(const name of ['menu','dishes','reviews','backups','security'])$('#'+name).hidden=name!=='security';for(const b of document.querySelectorAll('[data-tab]'))b.classList.toggle('selected',b.dataset.tab==='security');message('首次使用请先绑定验证器，完成后即可管理网站。')}await load()}
 async function load(){const version=++requestVersion;if(tab==='menu'){await loadMenu()}else if(tab==='security'){await loadSecurity()}else if(tab==='dishes'){
  const data=await api('/admin/dishes');if(version!==requestVersion)return;dishes=data.dishes;renderDishes();
  }else if(tab==='reviews'){
  const data=await api('/admin/reviews?'+new URLSearchParams({status:$('#review-status').value,q:$('#query').value,offset:String(offset)}));if(version!==requestVersion)return;total=data.total;
  const list=$('#review-list');list.replaceChildren();for(const r of data.reviews){const el=card(mealNames[r.meal_id]||'投稿菜品 #'+r.meal_id,r.status);el.append(element('p','★'.repeat(r.rating)+' · '+when(r.created_at),'muted'),element('p',r.content||'已为这道菜打分','content'));
+ const photos=document.createElement('div');photos.innerHTML=window.reviewPhotoMarkup?.({...r,status:'hidden'})||'';el.append(photos);
  if(r.report_count)el.append(element('p','收到 '+r.report_count+' 次举报：'+(r.report_reasons||'').split(',').map(s=>({spam:'广告刷屏',abuse:'攻击辱骂',irrelevant:'与菜品无关',other:'其他问题'}[s]||s)).join('、'),'reported'));
  if(r.moderation_note)el.append(element('p','审核说明：'+r.moderation_note,'muted'));
  const note=noteField(el,'隐藏时请填写原因');const actions=element('div',undefined,'actions');
