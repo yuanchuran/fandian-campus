@@ -66,7 +66,8 @@
   $('#review-list-state').textContent=view.error|| (view.busy?'正在更新点评…':'按发布时间从新到旧 · '+view.total+' 条点评'+(view.tag?' · '+view.tag:''));
   $('#review-list-state').classList.toggle('is-error',!!view.error);
   const privateRows=view.filter==='all'&&!view.tag?shared.mine.filter(r=>r.mealId===activeMeal&&r.status!=='visible'):[];
-  $('#reviews').innerHTML=privateRows.map(r=>'<div class="review-private-note">仅自己可见'+reviewMarkup(r)+'</div>').join('')+view.entries.map(reviewMarkup).join('')+(!view.entries.length&&!view.busy&&!view.error?'<p class="review-empty">'+(view.filter==='all'&&!view.tag?'还没有点评，欢迎分享第一份感受。':'暂时没有符合筛选条件的点评。')+'</p>':'');
+  const markup=privateRows.map(r=>'<div class="review-private-note">仅自己可见'+reviewMarkup(r)+'</div>').join('')+view.entries.map(reviewMarkup).join('')+(!view.entries.length&&!view.busy&&!view.error?'<p class="review-empty">'+(view.filter==='all'&&!view.tag?'还没有点评，欢迎分享第一份感受。':'暂时没有符合筛选条件的点评。')+'</p>':'');
+  if($('#reviews')._reviewMarkup!==markup){$('#reviews').innerHTML=markup;$('#reviews')._reviewMarkup=markup}
   $('#review-more').hidden=view.entries.length>=view.total||view.busy||!!view.error;$('#review-load-retry').hidden=!view.error;
   if($('#shared-rating'))$('#shared-rating').textContent=ratingSummary(meals.find(m=>m.id===activeMeal));banner();
  }

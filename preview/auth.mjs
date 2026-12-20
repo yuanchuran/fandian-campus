@@ -12,7 +12,8 @@ export function previewAuth(){
   if(path==='token'&&url.searchParams.get('grant_type')==='refresh_token'){const hit=[...sessions.values()].find(s=>s.session.refresh_token===body.refresh_token);return hit?json(issue(hit.aal,hit.member)):json({msg:'会话已过期'},401)}
   if(path==='token'&&members.has(String(body.email||'').toLowerCase())){const m=members.get(body.email.toLowerCase());return m.password===body.password?json(issue('aal1',m)):json({msg:'邮箱或密码不正确'},400)}
   if(path==='token'){return body.email==='preview-admin@example.invalid'&&body.password===password?json(issue()):json({msg:'请使用预览登录按钮，不要输入真实密码'},400)}
-  if(path==='recover'){lastRecovery=issue('aal1');return json({preview:true,recovery:{access_token:lastRecovery.access_token,refresh_token:lastRecovery.refresh_token,type:'recovery'}})}
+  if(path==='resend')return json({preview:true});
+  if(path==='recover'){const member=members.get(String(body.email||'').toLowerCase());if(!member&&body.email!=='preview-admin@example.invalid')return json({preview:true});lastRecovery=issue('aal1',member||null);return json({preview:true,recovery:{access_token:lastRecovery.access_token,refresh_token:lastRecovery.refresh_token,type:'recovery'}})}
   if(!current)return json({msg:'请登录预览账号'},401);
   if(path==='user'&&request.method==='GET')return json(current.member?publicMember(current.member):user());
   if(path==='user'&&request.method==='PUT'){if(typeof body.password!=='string'||body.password.length<12)return json({msg:'密码至少 12 位'},400);if(current.member)current.member.password=body.password;else password=body.password;return json(current.member?publicMember(current.member):user())}

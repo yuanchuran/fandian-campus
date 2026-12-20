@@ -6,7 +6,7 @@ const encoder=new TextEncoder();
 const hex=(a:ArrayBuffer)=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
 const sha=async(s:string)=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(s)));
 const credentials={apikey:serviceKey,Authorization:'Bearer '+serviceKey};
-async function rest(path:string,options:RequestInit={}){const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{...credentials,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error('Database request failed: '+r.status);return r.status===204?null:await r.json()}
+async function rest(path:string,options:RequestInit={}){const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{...credentials,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error('Database request failed: '+r.status);const text=await r.text();return text.trim()?JSON.parse(text):null}
 async function rpc(name:string,args:Record<string,unknown>={}){return rest('rpc/'+name,{method:'POST',body:JSON.stringify(args)})}
 async function member(request:Request){
  const auth=request.headers.get('Authorization')||'';if(!/^Bearer [a-zA-Z0-9_.-]+$/.test(auth))return null;
@@ -28,7 +28,7 @@ async function opaqueIp(ip:string){const key=await crypto.subtle.importKey('raw'
 async function readBytes(request:Request,limit:number){const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Object.assign(Error('内容过大，请精简或压缩后重试'),{status:413})}chunks.push(value)}const all=new Uint8Array(size);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}return all}
 function imageType(bytes:Uint8Array){const text=(a:number,b:number)=>new TextDecoder().decode(bytes.slice(a,b));return bytes[0]===137&&text(1,4)==='PNG'?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':text(0,4)==='RIFF'&&text(8,12)==='WEBP'?'image/webp':null}
 async function cleanUnusedPhotos(){try{for(const [fn,bucket] of [['fd_photo','submission-photos'],['fd_review_photo','review-photos']]){const expired=await rpc(fn,{p_action:'expired',p_id:null});for(const p of expired.photos||[]){if(!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(p.key))continue;const r=await fetch(base+'/storage/v1/object/'+bucket+'/'+p.key,{method:'DELETE',headers:credentials});if(r.ok||r.status===404)await rpc(fn,{p_action:'purge',p_id:p.id})}}}catch{console.error('Unused photo cleanup deferred')}}
-async function objectRequest(key:string,options:RequestInit={}){const r=await fetch(base+'/storage/v1/object/fandian-backups/'+key,{...options,headers:{...credentials,...(options.headers||{})}});if(!r.ok)throw Error('Private backup storage unavailable: '+r.status);return r}
+async function objectRequest(key:string,options:RequestInit={}){const r=await fetch(base+'/storage/v1/object/fandian-backups/'+key,{...options,headers:{...credentials,...(options.headers||{})}});if(!r.ok){const missing=[400,404].includes(r.status)&&(!options.method||options.method==='GET');throw Object.assign(Error('Private backup storage unavailable: '+r.status),missing?{status:409,publicMessage:'备份文件缺失或不可读取，原记录已保留。请重新生成备份并校验完整性。'}:{})}return r}
 async function storeBackup(kind='manual'){
  const snapshot=await rpc('fd_snapshot');
  const photoKeys:string[]=[...new Set<string>(snapshot.tables.menu_items.map((m:any)=>m.photo_path).filter((p:any)=>typeof p==='string'&&p.startsWith('/media/menu-photos/')).map((p:string)=>p.slice('/media/menu-photos/'.length)).concat((snapshot.tables.submission_photos||[]).map((p:any)=>'submission/'+p.object_key),(snapshot.tables.review_photos||[]).map((p:any)=>'review/'+p.object_key)))];
@@ -39,7 +39,13 @@ async function storeBackup(kind='manual'){
  const key=new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomUUID()+'.json.gz';const objectKey='snapshots/'+key;
  await objectRequest(objectKey,{method:'POST',headers:{'Content-Type':'application/gzip','Cache-Control':'private, no-store'},body:bytes});
  const meta={key,kind,object_key:objectKey,storage_checksum:checksum,size_bytes:bytes.byteLength,reviews_count:snapshot.tables.reviews.length,dishes_count:snapshot.tables.dishes.length,menu_count:snapshot.tables.menu_items.length,photo_keys:photoKeys};
- try{await rest('backups',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(meta)})}catch(e){try{await objectRequest(objectKey,{method:'DELETE'});for(const photo of createdMirrors)await objectRequest('media/'+photo,{method:'DELETE'})}catch{}throw e}
+ try{await rest('backups',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(meta)})}catch(error){
+  // A lost response can follow a committed INSERT. Confirm absence before deleting.
+  let knownAbsent=false;let committed=false;
+  try{const existing=await rest('backups?select=key,object_key,storage_checksum&key=eq.'+encodeURIComponent(key));committed=existing.some((row:any)=>row.key===key&&row.object_key===objectKey&&row.storage_checksum===checksum);knownAbsent=existing.length===0}catch{console.error('Backup metadata confirmation deferred; uploaded snapshot retained')}
+  if(!committed){if(knownAbsent)try{await objectRequest(objectKey,{method:'DELETE'})}catch{console.error('Unreferenced snapshot cleanup deferred')}throw error}
+ }
+ await loadObject(meta); // Verify the stored bytes before completing the job.
  // Retain legacy database snapshots; prune only new object-backed snapshots.
  try{
  const kept=await rest('backups?select=photo_keys&object_key=not.is.null&order=created_at.desc,key.desc&limit=30');const keepPhotos=new Set(kept.flatMap((x:any)=>x.photo_keys||[]));
@@ -63,6 +69,7 @@ export async function handler(request:Request){
  if(request.method==='OPTIONS')return reply({});
  const url=new URL(request.url),path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
  if(request.method==='GET'&&path==='config')return reply({url:base,publishableKey:publicKey});
+ if(path==='photo-usage'&&request.method==='GET'){try{const user=await member(request);if(request.headers.has('Authorization')&&!user)return reply({error:'登录已过期，请重新登录'},401);const client=request.headers.get('X-Fandian-Client'),owner=validId(client)?await sha(client!):null;if(!user&&!owner)return reply({error:'请刷新后重试'},400);return reply(await rpc('fd_photo_usage',{p_owner:owner,p_user:user?.id||null}))}catch{return reply({error:'暂时无法读取上传用量'},503)}}
  const photoRoute=['submission-photos','admin/submission-photos','review-photos','admin/review-photos'].includes(path)||/^(dish-cover|review-image)\/[0-9a-f-]{36}$/.test(path);
  if(photoRoute){try{
   const reviewPhoto=path.includes('review-'),published=path.startsWith('dish-cover/')||path.startsWith('review-image/'),admin=path.startsWith('admin/');let actor=null;const user=reviewPhoto&&!published&&!admin?await member(request):null;if(reviewPhoto&&!published&&!admin&&!user)return reply({error:'登录后即可上传或查看自己的点评图片'},401);
@@ -80,7 +87,7 @@ export async function handler(request:Request){
   const storageUrl=base+'/storage/v1/object/'+(reviewPhoto?'review-photos':'submission-photos')+'/'+photo.key;
   if(request.method==='POST'){
    const uploaded=await fetch(storageUrl,{method:'POST',headers:{...credentials,'Content-Type':mime!},body:bytes});if(!uploaded.ok)throw Error('Photo upload failed');
-   background(cleanUnusedPhotos());const ready=await rpc(photoRpc,{...photoArgs,p_action:'ready'});if(ready._status)throw Error('Photo finalization failed');return reply({id,mime},201);
+   background(cleanUnusedPhotos());const ready=await rpc(photoRpc,{...photoArgs,p_action:'ready'});if(ready._status)throw Error('Photo finalization failed');let usage=null;try{usage=await rpc('fd_photo_usage',{p_owner:owner,p_user:user?.id||null})}catch{}return reply({id,mime,usage},201);
   }
   if(request.method==='DELETE'){const removed=await fetch(storageUrl,{method:'DELETE',headers:credentials});if(!removed.ok&&removed.status!==404)throw Error('Photo deletion failed');return reply({ok:true})}
   const image=await fetch(storageUrl,{headers:credentials});if(!image.ok)return reply({error:'图片暂时无法加载'},404);
@@ -125,11 +132,12 @@ export async function handler(request:Request){
    if(action!=='get'&&status===200)background(processBackup());return reply(result,status);
   }catch(e){return reply({error:'账号同步暂时失败，请稍后重试'},(e as any).status||503)}
  }
- const extra=new Set(['GET review-stats','GET queues','POST queues','GET admin/menu','POST admin/menu','PATCH admin/menu','POST admin/photos','GET admin/backup-snapshot']);
+ const extra=new Set(['GET review-stats','GET queues','POST queues','GET admin/menu','POST admin/menu','PATCH admin/menu','POST admin/photos','GET admin/backup-snapshot','GET admin/storage-usage']);
  if(!routes.has(request.method+' '+path)&&!extra.has(request.method+' '+path))return reply({error:'接口不存在'},404);
  try{
   let actor=null;
   if(path.startsWith('admin/')){actor=await administrator(request);if(!actor)return reply({error:'请使用管理员账号登录'},403);if(path==='admin/session')return reply({ok:true,mfaRequired:actor.mfaRequired,enrollmentRequired:actor.enrollmentRequired});if(actor.enrollmentRequired)return reply({error:'请先绑定双重验证器',code:'mfa_enrollment_required'},403);if(actor.mfaRequired)return reply({error:'请先完成双重验证',code:'mfa_required'},403)}
+  if(path==='admin/storage-usage')return reply(await rpc('fd_storage_usage'));
   if(path==='admin/photos'){
    const bytes=await readBytes(request,2*1024*1024);const mime=imageType(bytes);
    if(!mime)return reply({error:'请选择 JPG、PNG 或 WebP 图片，最大 2 MB'},400);
@@ -157,6 +165,7 @@ export async function handler(request:Request){
   if(path==='reports'&&request.method==='POST')b._reportId=await sha(b.reviewId+':'+owner);
   const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
   let data=await rpc(['dishes','admin/dishes'].includes(path)?'fd_submission_api':path==='admin/reviews'?'fd_review_admin_api':'fandian_api',{p_method:request.method,p_path:path,p_body:b,p_owner:owner,p_actor:actor?.id||null,p_ip:ip?await opaqueIp(ip):null});
+  if(path==='dishes'&&request.method==='GET')background(processBackup());
   if(path==='admin/backups'&&request.method==='GET'&&data.jobs?.some((j:any)=>j.state==='pending'))background(processBackup());
   if(data._checkBackupJob){delete data._checkBackupJob;background(processBackup())}
   if(data._createBackup){const job='manual:'+crypto.randomUUID();await rest('backup_jobs',{method:'POST',body:JSON.stringify({key:job})});background(processBackup());data={accepted:true,requestId:job,_status:202}}
@@ -168,6 +177,6 @@ export async function handler(request:Request){
   if(request.method==='GET'&&['review-stats','queues'].includes(path)&&status===200){headers['Cache-Control']='public, max-age=60, s-maxage=60, stale-while-revalidate=120';headers.ETag='"'+await sha(JSON.stringify(data))+'"';if(request.headers.get('If-None-Match')===headers.ETag)return reply(null,304)}
   if(request.method==='GET'&&path==='dishes')headers['Cache-Control']='private, max-age=60';
   return reply(data,status);
- }catch(error){const e=error as Error&{status?:number};console.error('fandian-api failure',e.message);return reply({error:e.status===413?e.message:'服务暂时不可用，请稍后重试。已填写的内容请保留。'},e.status||503)}
+ }catch(error){const e=error as Error&{status?:number};console.error('fandian-api failure',e.message);return reply({error:(e as any).publicMessage||(e.status===413?e.message:'服务暂时不可用，请稍后重试。已填写的内容请保留。')},e.status||503)}
 }
 Deno.serve(handler);
