@@ -2,6 +2,8 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 (async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});try{
  for(const [width,height]of [[1440,900],[1280,560],[720,450],[390,844],[320,568]]){
   const p=await b.newPage({viewport:{width,height},reducedMotion:'reduce'}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>localStorage.setItem('fandian-guide-seen','yes'));await p.goto('http://127.0.0.1:3000/',{waitUntil:'networkidle'});
+  assert.equal(await p.locator('header nav #open-campus-map').count(),1,'Map has its own primary navigation entry');
+  assert.equal(await p.locator('.catalog-actions #open-campus-map').count(),0,'Search controls do not contain map entry');
   // Represent the hosting badge without changing or hiding the actual host widget.
   await p.evaluate(()=>{const badge=document.createElement('div');badge.id='test-host-badge';Object.assign(badge.style,{position:'fixed',right:'12px',bottom:'12px',width:'170px',height:'48px',background:'#17313b',color:'white',borderRadius:'24px',zIndex:'9999',fontSize:'12px',display:'grid',placeItems:'center'});badge.textContent='Powered by Netlify';document.body.append(badge);window.scrollTo(0,document.body.scrollHeight)});
   await p.locator('#back-to-top').waitFor({state:'visible'});const top=await p.locator('#back-to-top').boundingBox(),badge=await p.locator('#test-host-badge').boundingBox();assert(top.y+top.height<badge.y,'Back to top clears host badge');await p.locator('#back-to-top').click();await p.waitForFunction(()=>window.scrollY===0);

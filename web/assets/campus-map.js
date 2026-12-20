@@ -39,10 +39,10 @@
  }
  window.campusMapState={get:()=>({...visits}),set:value=>{visits={...value};renderMap()}};
  window.renderCampusMap=renderMap;
- $('#open-campus-map').onclick=()=>{opener=document.activeElement;origin=$('#location').value in places?$('#location').value:'library';q('#map-origin').value=origin;mode=page==='saved'?'saved':'all';chooseDefault();dialog.showModal();backToMap('instant');renderMap();window.fandianAccount?.sync()};
+ $('#open-campus-map').onclick=()=>{opener=document.activeElement;origin=$('#location').value in places?$('#location').value:'library';q('#map-origin').value=origin;mode=page==='saved'?'saved':'all';chooseDefault();dialog.showModal();$('#open-campus-map').setAttribute('aria-expanded','true');backToMap('instant');renderMap();window.fandianAccount?.sync()};
  function backToMap(behavior='smooth'){if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)behavior='instant';q('.campus-layout').scrollTo({top:0,behavior});q('.campus-sidebar').scrollTo({top:0,behavior})}
  q('#map-to-top').onclick=()=>{backToMap();q('.map-close').focus({preventScroll:true})};q('.map-exit').onclick=()=>dialog.close();
- q('.map-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>opener?.focus());
+ q('.map-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{$('#open-campus-map').setAttribute('aria-expanded','false');opener?.focus()});
  q('#map-origin').onchange=e=>{origin=e.target.value;renderMap()};
  dialog.addEventListener('click',e=>{const tab=e.target.closest('[data-map-mode]');if(tab){mode=tab.dataset.mapMode;chooseDefault();renderMap();backToMap('instant');return}const marker=e.target.closest('[data-map-hall]');if(marker){selected=marker.dataset.mapHall;renderMap();q('.campus-sidebar').scrollTo({top:0,behavior:'instant'});q('[data-map-hall="'+selected+'"]').focus();return}const favorite=e.target.closest('[data-map-save]');if(favorite){const id=favorite.dataset.mapSave;save(+id);renderMap();(q('[data-map-save="'+id+'"]')||q('[data-map-mode="'+mode+'"]')).focus();return}const dish=e.target.closest('[data-map-dish]');if(dish){dialog.close();openDetail(+dish.dataset.mapDish)}});
 })();
