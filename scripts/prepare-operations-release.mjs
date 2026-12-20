@@ -7,5 +7,6 @@ const submitted="insert into public.menu_items(id,identity_key,source_dish_id,na
 const buckets="insert into storage.buckets(id,name,public) values ('fandian-backups','fandian-backups',false),('menu-photos','menu-photos',true) on conflict(id) do nothing;\n";
 const members=readFileSync('db/changes/member-sync.sql','utf8');
 const reviews=readFileSync('db/changes/review-experience.sql','utf8');
-const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+members+reviews+'commit;\n';
-writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+members+reviews+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');
+const photos=readFileSync('db/changes/submission-photos.sql','utf8');
+const sql='begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+'\n'+insert+submitted+buckets+members+reviews+photos+'commit;\n';
+writeFileSync('db/changes/release-candidate.sql',sql);writeFileSync('db/changes/schema-only.sql','begin;\n'+all.slice(0,cut)+'\n'+core+'\n'+all.slice(cut)+members+reviews+photos+'commit;\n');console.log('Prepared database release candidate; nothing was applied to production.');

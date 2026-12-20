@@ -16,5 +16,6 @@ export async function openDatabase(directory){
  }
  await db.exec(readFileSync(path.join(root,'db/changes/member-sync.sql'),'utf8'));
  await db.exec(readFileSync(path.join(root,'db/changes/review-experience.sql'),'utf8'));
+ await db.exec(readFileSync(path.join(root,'db/changes/submission-photos.sql'),'utf8'));
  return db;
 }

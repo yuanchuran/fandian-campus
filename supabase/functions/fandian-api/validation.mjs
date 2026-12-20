@@ -38,7 +38,7 @@ export function validMenu(b,base){
  if(!Array.isArray(b.hours)||b.hours.length>6||b.hours.some(s=>!Array.isArray(s)||s.length!==2||s.some(t=>typeof t!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))||s[0]>=s[1]))return '营业时段格式不正确';
  if(b.hoursVerified&&!b.hours.length)return '核实营业时间后至少填写一个时段';
  if(b.walkVerified&&b.walkMinutes.some(n=>n===null))return '已核实距离需填写四个出发点';
- if(b.photoPath){try{if(!/^\/(?:assets\/menu|media\/menu-photos)\/[a-zA-Z0-9.-]+\.(?:webp|png|jpg|jpeg)$/.test(b.photoPath)){const u=new URL(b.photoPath);if(u.origin!==base||!u.pathname.startsWith('/storage/v1/object/public/menu-photos/'))return '请选择本站菜品图片'}}catch{return '图片地址不正确'}}
+ if(b.photoPath&&!/^\/api\/dish-cover\/[0-9a-f-]{36}$/.test(b.photoPath)){try{if(!/^\/(?:assets\/menu|media\/menu-photos)\/[a-zA-Z0-9.-]+\.(?:webp|png|jpg|jpeg)$/.test(b.photoPath)){const u=new URL(b.photoPath);if(u.origin!==base||!u.pathname.startsWith('/storage/v1/object/public/menu-photos/'))return '请选择本站菜品图片'}}catch{return '图片地址不正确'}}
  if(b.id!==undefined&&(!Number.isInteger(b.id)||b.id<1||!Number.isInteger(b.version)||b.version<1))return '请刷新菜品后重试';
  return null;
 }
