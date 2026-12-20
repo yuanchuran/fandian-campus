@@ -61,6 +61,32 @@ export async function handler(request:Request){
  if(request.method==='OPTIONS')return reply({});
  const url=new URL(request.url),path=url.pathname.replace(/^.*\/fandian-api\/?/,'').replace(/^api\//,'');
  if(request.method==='GET'&&path==='config')return reply({url:base,publishableKey:publicKey});
+ if(path==='reviews'||path==='reviews/claim'){
+  try{
+   const actions:Record<string,string>={'GET reviews':'get','POST reviews':'post','PATCH reviews':'patch','DELETE reviews':'delete','POST reviews/claim':'claim'};
+   const action=actions[request.method+' '+path];if(!action)return reply({error:'操作不支持'},405);
+   const user=await member(request);if(request.headers.has('Authorization')&&!user)return reply({error:'登录已过期，请重新登录'},401);
+   if(['post','patch','claim'].includes(action)&&!user)return reply({error:'登录后即可发布或修改点评'},401);
+   const client=request.headers.get('X-Fandian-Client'),owner=validId(client)?await sha(client!):null;
+   let body:Record<string,any>={};
+   if(action==='get'){
+    for(const k of ['mealId','view','rating','tag','offset']){const v=url.searchParams.get(k);if(v!==null)body[k]=v}
+    for(const k of ['mealId','offset'])if(k in body&&(!/^\d{1,9}$/.test(body[k])||Number(body[k])>(k==='offset'?1000000:2147483647)))return reply({error:'菜品或页码不正确'},400);
+   }else{try{body=JSON.parse(new TextDecoder().decode(await readBytes(request,16384)))}catch(e){if((e as any).status===413)throw e;return reply({error:'提交格式不正确'},400)}}
+   const allowed:Record<string,string[]>={get:['mealId','view','rating','tag','offset'],post:['id','mealId','rating','text','tags'],patch:['id','version','rating','text','tags'],claim:[],delete:['id']};
+   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!allowed[action].includes(k)))return reply({error:'提交字段不正确'},400);
+   if(['post','patch'].includes(action)){
+    if(!validId(body.id)||!Number.isInteger(body.rating)||body.rating<1||body.rating>5||typeof body.text!=='string'||body.text.length>2000||!Array.isArray(body.tags)||body.tags.length>5||new Set(body.tags).size!==body.tags.length||body.tags.some((t:any)=>!['味道好','分量足','性价比高','偏油','偏咸','出餐慢'].includes(t)))return reply({error:'请检查评分、文字和点评标签'},400);
+    if(action==='post'&&(!Number.isInteger(body.mealId)||body.mealId<1||body.mealId>2147483647))return reply({error:'菜品编号不正确'},400);
+    if(action==='patch'&&(!Number.isInteger(body.version)||body.version<1))return reply({error:'请刷新点评后再修改'},400);
+    body._moderation=moderationReason(body.text);
+   }
+   if(action==='delete'&&!validId(body.id))return reply({error:'点评编号不正确'},400);
+   const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+   const result=await rpc('fd_reviews',{p_action:action,p_body:body,p_owner:owner,p_user:user?.id||null,p_ip:ip?await opaqueIp(ip):null});const status=result._status||200;delete result._status;
+   if(['post','patch','claim'].includes(action)&&status===200)background(processBackup());return reply(result,status);
+  }catch(e){console.error('Review request failed',(e as Error).message);return reply({error:'点评服务暂时不可用，草稿已保留，请稍后重试'},(e as any).status||503)}
+ }
  if(path.startsWith('me/')){
   try{
    const actions:Record<string,string>={'GET me/state':'get','PUT me/favorite':'favorite','PUT me/checkin':'checkin','POST me/merge':'merge'};

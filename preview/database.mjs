@@ -15,5 +15,6 @@ export async function openDatabase(directory){
   await db.exec("select setval(pg_get_serial_sequence('public.dishes','id'),greatest(coalesce((select max(id) from public.dishes),0)+1,1),false);insert into public.admin_accounts(email,user_id,require_mfa) values ('preview-admin@example.invalid','11111111-1111-4111-8111-111111111111',"+(process.env.FANDIAN_PREVIEW_REQUIRE_MFA==='1'?'true':'false')+");");
  }
  await db.exec(readFileSync(path.join(root,'db/changes/member-sync.sql'),'utf8'));
+ await db.exec(readFileSync(path.join(root,'db/changes/review-experience.sql'),'utf8'));
  return db;
 }

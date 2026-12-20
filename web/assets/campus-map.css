@@ -108,3 +108,6 @@ header .map-nav{white-space:nowrap}
  header>.brand{flex:1}header>nav{order:3;width:100%;height:46px;gap:0;justify-content:space-between}
  header .nav{flex:1;white-space:nowrap;font-size:13px;height:46px}
 }
+/* Existing meal close buttons already contain an SVG; keep one icon per control. */
+#detail .dialog-head .close{position:relative;top:auto;right:auto;width:38px;height:38px;font-size:0;background:#fff;border:1px solid #e1e9e2;box-shadow:0 2px 6px #183e2810}
+.close:has(svg)::before,.close:has(svg)::after{content:none}
