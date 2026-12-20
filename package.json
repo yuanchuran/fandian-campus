@@ -15,7 +15,8 @@
     "test:browser": "node tests/preview-browser.cjs",
     "backup:offsite": "node scripts/offsite-backup.mjs",
     "test:map": "node tests/campus-map.cjs",
-    "test:members": "node tests/member-browser.cjs"
+    "test:members": "node tests/member-browser.cjs",
+    "test:map-layout": "node tests/map-layout.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
