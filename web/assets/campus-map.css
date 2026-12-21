@@ -36,15 +36,10 @@
 .hall-marker.is-visited .hall-pin::after{border-color:#b39552}
 .hall-marker.is-selected strong{color:#176b4f}
 .hall-marker.is-muted{opacity:.38}.hall-marker:hover,.hall-marker:focus-visible{opacity:1}
-.map-origin-dot{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:1}
-.map-origin-dot i{width:12px;height:12px;border:3px solid white;border-radius:50%;background:#5f8bba;box-shadow:0 0 0 6px #5f8bba22}
-.map-origin-dot span{font-size:10px;background:#ffffffdc;padding:0 5px;border-radius:3px;color:#496b8d;white-space:nowrap}
 .map-north{position:absolute;right:16px;top:16px;color:#899a7d;font-size:12px}
 .map-legend{position:absolute;left:15px;bottom:14px;display:flex;gap:12px;background:#fffef5e8;border:1px solid #e3e6d6;padding:4px 9px;border-radius:7px;font-size:10px;z-index:3}
 .map-legend i{font-style:normal}.legend-saved{color:#d38351}.legend-visited{color:#967326}
 .campus-sidebar{min-height:0;overflow-y:auto;overscroll-behavior:contain;border-left:1px solid #dde6d9;padding:16px 18px 22px;scrollbar-width:thin;scrollbar-color:#c4d0c1 transparent}
-.map-origin{display:flex;justify-content:space-between;align-items:center;padding-bottom:11px;border-bottom:1px solid #edf0e8;gap:8px}
-.map-origin label{font-size:11px;color:#8b9988}.map-origin select{font-size:12px;min-width:90px;max-width:140px}
 .map-hall-heading{margin-top:17px}.map-hall-heading>span{font-size:10px;color:#8c9a86}
 .map-hall-heading h3{margin:4px 0;font-size:23px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .map-hall-heading h3 small{font-size:10px;font-weight:400;color:#927339;background:#faf1d9;border-radius:5px;padding:2px 6px}
@@ -80,8 +75,8 @@ body:has(dialog[open]){overflow:hidden}
  .campus-sidebar{overflow:visible;border-left:0;padding:14px 16px 20px}
  .campus-footer{padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
  .map-caption{left:12px;top:10px}.map-caption strong{font-size:13px}.map-caption span{font-size:9px}.map-north{right:12px;top:11px}
- .hall-pin{width:36px;height:36px;font-size:17px}.hall-marker strong{font-size:11px}.map-origin-dot span{font-size:9px}
- .map-legend{left:10px;bottom:10px;font-size:10px}.campus-map-board svg text{font-size:25px}.map-origin{padding-bottom:8px}
+ .hall-pin{width:36px;height:36px;font-size:17px}.hall-marker strong{font-size:11px}
+ .map-legend{left:10px;bottom:10px;font-size:10px}.campus-map-board svg text{font-size:25px}
  .map-hall-heading{margin-top:12px}.map-hall-heading h3{font-size:21px}.map-meal img{width:56px;height:56px}
  .catalog-actions{width:100%;display:flex;align-items:center;gap:8px;flex-wrap:nowrap;justify-content:space-between;margin-top:10px}
  .catalog-actions .search{margin-top:0!important;flex:1;min-width:0;width:auto!important}
@@ -111,3 +106,6 @@ header .map-nav{white-space:nowrap}
 /* Existing meal close buttons already contain an SVG; keep one icon per control. */
 #detail .dialog-head .close{position:relative;top:auto;right:auto;width:38px;height:38px;font-size:0;background:#fff;border:1px solid #e1e9e2;box-shadow:0 2px 6px #183e2810}
 .close:has(svg)::before,.close:has(svg)::after{content:none}
+
+/* Reference controls live outside the drawing; highlight the building itself. */
+.map-origin-picker{display:flex;align-items:center;gap:12px;width:100%;padding-top:2px}.map-origin-picker>span{color:#81917e;font-size:11px;white-space:nowrap}#map-origin{display:flex;gap:6px;flex-wrap:wrap}#map-origin button{border:1px solid #e0e7dc;background:#fff;color:#70816d;border-radius:8px;padding:6px 12px;min-height:32px;font-size:12px;white-space:nowrap}#map-origin button[aria-checked=true]{background:#e8f1e7;border-color:#9cbb9b;color:#245d40;font-weight:600}.campus-map-board [data-map-place].is-origin-place{fill:#d8ead8;stroke:#689772;stroke-width:3}.legend-origin{color:#689772}.map-walk-time{color:#6b886f!important;margin-top:2px}@media(max-width:600px){.map-origin-picker{display:block}.map-origin-picker>span{display:block;margin-bottom:6px}#map-origin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}#map-origin button{font-size:11px;padding:6px 4px;min-height:34px}.campus-tools{padding-bottom:10px}.map-legend{gap:8px;font-size:9px}}
