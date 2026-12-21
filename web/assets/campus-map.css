@@ -108,3 +108,5 @@ header .map-nav{white-space:nowrap}
 .close:has(svg)::before,.close:has(svg)::after{content:none}
 
 .map-walk-time{color:#6b886f!important;margin-top:2px}
+
+.map-browse-hint{width:100%;margin:0;color:#81917e;font-size:11px;line-height:1.6}.map-light-source{margin:12px 0 8px;color:#8d713a;background:#fbf3dc;border:1px solid #eadbac;border-radius:8px;padding:9px 10px;font-size:12px;line-height:1.6}.checkin-extra{width:100%;padding:8px 6px;border:1px solid #d9e4d8;border-radius:9px;font-size:12px;color:#6e806c;background:#fff}

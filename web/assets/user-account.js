@@ -13,10 +13,11 @@
  <p id="member-message" role="status" aria-live="polite"></p><p class="member-note">打卡为自主记录，不验证实际定位。退出后恢复本机记录。</p>`;
  document.body.append(modal);const q=s=>modal.querySelector(s);
  const message=(text,error=false)=>{q('#member-message').textContent=text;q('#member-message').classList.toggle('is-error',error)};
+ function refreshCounts(){if(user)q('#member-counts').textContent=data.saved.length+' 道收藏 · '+window.campusMapState.lit().length+' 座食堂已点亮'}
  function update(){
   q('#member-anonymous').hidden=!!user||!!recovery||!q('#member-email-tools').hidden;q('#member-connected').hidden=!user||!!recovery||!q('#member-email-tools').hidden;q('#member-reset-pane').hidden=!recovery;
   $('#open-account').textContent=user?(busy?'同步中…':syncError?'同步待重试':'我的账号'):'登录 / 同步';
-  if(user){q('#member-identity').textContent=user.email;q('#member-counts').textContent=data.saved.length+' 道收藏 · '+Object.keys(window.campusMapState.get()).length+' 座食堂已点亮';q('#member-guest-counts').textContent=guest.saved.length+' 道本机收藏、'+Object.keys(guest.visits).length+' 座本机打卡';q('#member-merge').disabled=busy||(!guest.saved.length&&!Object.keys(guest.visits).length);q('#member-sync-status').textContent=locked?'正在确认账号，请稍候…':busy?'正在同步…':lastSync?'已同步 '+new Date(lastSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'尚未完成同步'}
+  if(user){q('#member-identity').textContent=user.email;refreshCounts();q('#member-guest-counts').textContent=guest.saved.length+' 道本机收藏、'+Object.keys(guest.visits).length+' 座本机打卡';q('#member-merge').disabled=busy||(!guest.saved.length&&!Object.keys(guest.visits).length);q('#member-sync-status').textContent=locked?'正在确认账号，请稍候…':busy?'正在同步…':lastSync?'已同步 '+new Date(lastSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'尚未完成同步'}
   q('#member-refresh').disabled=busy||locked;
   if(window.renderCampusMap)window.renderCampusMap();
  }
@@ -35,7 +36,7 @@
  }
  window.fandianAccount={get userId(){return user?.id||null},get signedIn(){return !!user&&!locked},reviewHeaders:async()=>{if(!user||locked)return {};const id=user.id,access=await token();if(!user||user.id!==id||locked)throw Error('账号已切换，请重新操作');return {Authorization:'Bearer '+access}},get active(){return !!user||locked},get status(){return busy?'正在保存到账号…':syncError||'已登录：收藏和打卡保存到账号，可跨设备同步。'},guestSaved:()=>[...guest.saved],
   favorite(id){if(locked||!user){message('账号正在连接或需要重新登录，请稍后重试',true);if(!modal.open)modal.showModal();return}const desired=!data.saved.includes(id);return enqueue(()=>request('favorite','PUT',{menuId:id,active:desired}))},
-  checkin(hall,active){if(locked||!user){message('请先完成账号登录',true);if(!modal.open)modal.showModal();return}return enqueue(()=>request('checkin','PUT',{hall,active}))},sync};
+  checkin(hall,active){if(locked||!user){message('请先完成账号登录',true);if(!modal.open)modal.showModal();return}return enqueue(()=>request('checkin','PUT',{hall,active}))},sync,refreshCounts};
  $('#open-account').onclick=()=>{if(!user&&!locked){guest.saved=[...data.saved];guest.visits=window.campusMapState.get()}if(!modal.open)modal.showModal();message('');update();config().catch(e=>message(e.message,true));sync()};
  modal.addEventListener('close',()=>{q('#member-new-password').value='';q('#member-confirm-password').value=''});
  q('.account-close').onclick=()=>modal.close();modal.addEventListener('close',()=>$('#open-account').focus());
