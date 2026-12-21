@@ -18,8 +18,8 @@ const assert=require('node:assert/strict');
   assert.equal(await map.locator('.map-meal').count(),1);
   await map.locator('#map-checkin').click();assert.match(await map.locator('#map-progress').innerText(),/1 \/ 3/);
   assert(await map.locator('[data-map-hall="first"]').evaluate(e=>e.classList.contains('is-visited')));
-  await map.locator('[data-map-mode="visited"]').click();await map.locator('[data-map-origin="gym"]').click();
-  assert.equal(await map.locator('[data-map-origin="gym"]').getAttribute('aria-checked'),'true');assert.equal(await page.locator('#location').inputValue(),'gym');assert.equal(await map.locator('#map-origin-dot').count(),0);assert.equal(await map.locator('[data-map-place="gym"].is-origin-place').count(),1);
+  await map.locator('[data-map-mode="visited"]').click();
+  assert.equal(await map.locator('[data-map-origin],#map-origin-dot,.map-origin-picker').count(),0);
   assert.equal(await map.evaluate(e=>e.scrollWidth>e.clientWidth),false);
   await page.screenshot({path:'work/campus-map-mobile.png'});
   await page.reload({waitUntil:'networkidle'});await page.locator('#open-campus-map').click();
@@ -33,6 +33,6 @@ const assert=require('node:assert/strict');
   await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'发现好饭',exact:true}).click();await page.locator('#open-campus-map').click();await page.screenshot({path:'work/campus-map-desktop.png'});
   assert.equal(await map.evaluate(e=>e.scrollWidth>e.clientWidth),false);assert.deepEqual(errors,[]);
   const peer=await browser.newPage();await peer.addInitScript(()=>localStorage.setItem('fandian-guide-seen','yes'));await peer.goto('http://127.0.0.1:3000/',{waitUntil:'networkidle'});await peer.locator('#open-campus-map').click();assert.match(await peer.locator('#map-progress').innerText(),/0 \/ 3/);
-  console.log('PASS: compact status, mobile/desktop map, 3 halls, saved filtering and sync, persistent check-in and undo, origin selection, dish detail handoff, keyboard focus and browser storage isolation.');
+  console.log('PASS: compact status, mobile/desktop map, 3 halls, saved filtering and sync, persistent check-in and undo, dish detail handoff, keyboard focus and browser storage isolation.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
